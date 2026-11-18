@@ -19,15 +19,24 @@
 #   miniforge      conda + mamba at /opt/conda, conda-forge only
 #   condaenv       the BindCraft env, incl. PyRosetta from conda.graylab.jhu.edu
 #   colabdesign    ColabDesign at the pinned fork-base commit, --no-deps
+#   lock           print the current env as an explicit lock (run inside a built image)
 #
 # Sourced by build_env_app.sh for the variables below, which is why the dispatch at the
 # foot of this file runs only when it is executed rather than sourced.
 #
 # Environment:
-#   CONDA_OVERRIDE_CUDA CUDA version claimed to the solver (default 12.8). Required:
-#                       build hosts have no GPU, so conda cannot detect __cuda and
-#                       would resolve the CPU jaxlib, which silently runs every
-#                       trajectory on CPU.
+#   PARTIALCRAFT_LOCK   path to an explicit conda lock (default /partialcraft.conda.lock).
+#                       When the file is there, condaenv installs exactly those URLs and
+#                       no solve runs: the environment is then reproducible, and the step
+#                       is several minutes shorter. Set PARTIALCRAFT_LOCK=0 to ignore it
+#                       and resolve the package list below instead, which is how a new
+#                       lock is made -- build with it off, then run the `lock` step inside
+#                       the built image and commit what it prints.
+#   CONDA_OVERRIDE_CUDA CUDA version claimed to the solver (default 12.8). Only matters
+#                       when solving: a build host has no GPU, so conda cannot detect
+#                       __cuda and would resolve the CPU jaxlib, which silently runs
+#                       every trajectory on CPU. A lock cannot make that mistake, since
+#                       it names the CUDA build by URL.
 set -euo pipefail
 
 PARTIALCRAFT_REPO="${PARTIALCRAFT_REPO:-https://github.com/HardyLaboratory/PartialCraft.git}"
@@ -40,6 +49,7 @@ export MAMBA_NO_BANNER=1
 
 CONDA=/opt/conda
 ENV_DIR=$CONDA/envs/BindCraft
+LOCK="${PARTIALCRAFT_LOCK:-/partialcraft.conda.lock}"
 
 step_apt() {
     apt-get -q update
@@ -61,16 +71,25 @@ step_miniforge() {
 }
 
 step_condaenv() {
-    # The package set is install_bindcraft.sh's, with the CUDA jaxlib variant pinned
-    # explicitly. PyRosetta comes from the Gray Lab channel: free for academic use
-    # under the licence accepted at download, licensed separately for commercial use.
-    "$CONDA/bin/mamba" create -n BindCraft python=3.10 -y
-    "$CONDA/bin/mamba" install -n BindCraft -y \
-        -c conda-forge -c nvidia --channel https://conda.graylab.jhu.edu \
-        pip pandas matplotlib 'numpy<2.0.0' biopython scipy pdbfixer seaborn \
-        libgfortran5 tqdm jupyter ffmpeg pyrosetta fsspec py3dmol git \
-        chex dm-haiku 'flax<0.10.0' dm-tree joblib ml-collections immutabledict optax \
-        'jax>=0.4,<=0.6.0' 'jaxlib>=0.4,<=0.6.0=*cuda*' cuda-nvcc cudnn
+    # Two ways in. The lock is the default: exact URLs with md5s, so the environment is
+    # byte-for-byte the one that was tested and no solve runs at all. Without it the
+    # package set below is resolved instead -- the same set install_bindcraft.sh installs,
+    # with the CUDA jaxlib variant pinned explicitly. Either way PyRosetta comes from the
+    # Gray Lab channel: free for academic use under the licence accepted at download,
+    # licensed separately for commercial use.
+    if [ "$LOCK" != "0" ] && [ -f "$LOCK" ]; then
+        echo "installing from lock: $LOCK ($(grep -cE '^https' "$LOCK") packages)"
+        "$CONDA/bin/mamba" create -n BindCraft -y --file "$LOCK"
+    else
+        echo "no lock in use; resolving the package list"
+        "$CONDA/bin/mamba" create -n BindCraft python=3.10 -y
+        "$CONDA/bin/mamba" install -n BindCraft -y \
+            -c conda-forge -c nvidia --channel https://conda.graylab.jhu.edu \
+            pip pandas matplotlib 'numpy<2.0.0' biopython scipy pdbfixer seaborn \
+            libgfortran5 tqdm jupyter ffmpeg pyrosetta fsspec py3dmol git \
+            chex dm-haiku 'flax<0.10.0' dm-tree joblib ml-collections immutabledict optax \
+            'jax>=0.4,<=0.6.0' 'jaxlib>=0.4,<=0.6.0=*cuda*' cuda-nvcc cudnn
+    fi
     # Fail the build here rather than at the first design run. The environment is read
     # once into a variable rather than piped: `cmd | grep -q` under `set -o pipefail`
     # fails the whole pipeline when grep's early exit hands the writer a SIGPIPE, which
@@ -110,10 +129,17 @@ step_colabdesign() {
     "$ENV_DIR/bin/python" -c "import colabdesign"
 }
 
+step_lock() {
+    # Run inside a built image; redirect into partialcraft.conda.lock and commit it.
+    # Conda packages only: ColabDesign and nudgeMPNN are pip steps of their own, each
+    # already pinned to a commit, so they are not this file's job.
+    "$CONDA/bin/conda" list -n BindCraft --explicit --md5
+}
+
 # Only dispatch when executed; build_env_app.sh sources this file for the variables.
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
     case "${1:-}" in
-        apt|miniforge|condaenv|colabdesign) "step_$1" ;;
-        *) echo "usage: $0 {apt|miniforge|condaenv|colabdesign}" >&2; exit 2 ;;
+        apt|miniforge|condaenv|colabdesign|lock) "step_$1" ;;
+        *) echo "usage: $0 {apt|miniforge|condaenv|colabdesign|lock}" >&2; exit 2 ;;
     esac
 fi

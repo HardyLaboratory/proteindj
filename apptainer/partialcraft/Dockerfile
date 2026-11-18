@@ -24,14 +24,20 @@ ARG WITH_WEIGHTS=0
 # No GPU during a build, so the solver cannot see __cuda and would pick the CPU jaxlib,
 # which silently runs every trajectory on CPU.
 ARG CONDA_OVERRIDE_CUDA=12.8
+# Set to 0 to ignore the lock and resolve the package list instead, which is how a new
+# lock is made; see build_env_core.sh.
+ARG PARTIALCRAFT_LOCK=
 ENV PARTIALCRAFT_REPO=${PARTIALCRAFT_REPO} \
     CONDA_OVERRIDE_CUDA=${CONDA_OVERRIDE_CUDA} \
+    PARTIALCRAFT_LOCK=${PARTIALCRAFT_LOCK} \
     DEBIAN_FRONTEND=noninteractive
 
 # One RUN per step: each is a cache layer. The recipe arrives in two halves, the second
 # only after the conda layer, so editing the clone or the checks does not invalidate a
 # 16-minute install — a layer's cache key covers every file copied in above it.
 COPY build_env_core.sh /build_env_core.sh
+# An input to the conda step, hence above it: editing the lock should rebuild that layer.
+COPY partialcraft.conda.lock /partialcraft.conda.lock
 RUN bash /build_env_core.sh apt
 RUN bash /build_env_core.sh miniforge
 RUN bash /build_env_core.sh condaenv

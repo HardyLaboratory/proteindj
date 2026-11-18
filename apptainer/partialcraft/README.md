@@ -16,6 +16,7 @@ and licensed separately for commercial use.
 | File | What it is |
 | --- | --- |
 | [`build_env_core.sh`](build_env_core.sh) | The expensive half of the recipe: OS packages, Miniforge, the conda environment, ColabDesign. |
+| [`partialcraft.conda.lock`](partialcraft.conda.lock) | The conda environment as 447 exact URLs with md5s. Installed as-is, so no solve runs and the environment is the one that was tested. |
 | [`build_env_app.sh`](build_env_app.sh) | The half that changes often: nudgeMPNN, the checkout, the shim, the AF2 parameters, cleanup and the checks. |
 | [`../partialcraft.def`](../partialcraft.def) | Apptainer build, which `build_containers.sh` runs. |
 | [`Dockerfile`](Dockerfile) | The same steps for a Docker daemon, when a registry image is wanted instead of a local `.sif`. |
@@ -67,11 +68,34 @@ docker build -f apptainer/partialcraft/Dockerfile \
 
 Add `--build-arg WITH_WEIGHTS=1` to bake in the parameters.
 
+### Updating the pinned environment
+
+`partialcraft.conda.lock` is what makes two builds of the same revision produce the same
+environment. To move it forward, build once with the lock off, then read the result back:
+
+```bash
+# resolve afresh
+docker build -f apptainer/partialcraft/Dockerfile --platform linux/amd64 \
+    --build-arg PARTIALCRAFT_LOCK=0 --secret id=gh_token,env=GITHUB_TOKEN \
+    -t partialcraft:relock apptainer/partialcraft
+# read the new pins out of it and commit them
+docker run --rm partialcraft:relock bash /build_env_core.sh lock \
+    > apptainer/partialcraft/partialcraft.conda.lock
+```
+
+`APPTAINERENV_PARTIALCRAFT_LOCK=0` does the same for an apptainer build, with
+`apptainer exec partialcraft.sif bash /build_env_core.sh lock` to read it back.
+
 ### Things this recipe does deliberately
 
-- **`CONDA_OVERRIDE_CUDA=12.8`.** A build host has no GPU, so conda cannot detect the
-  `__cuda` virtual package and resolves the **CPU** jaxlib — an image that imports cleanly,
-  reports no device, and runs every trajectory on CPU. The build reads the linked jaxlib's
+- **The environment is installed from the lock, not resolved.** Two builds a month apart
+  otherwise differ, which for an image that produces published designs is not a detail.
+  Skipping the solve also takes several minutes off the conda step: measured 365 s from the
+  lock against 641 s resolving.
+- **`CONDA_OVERRIDE_CUDA=12.8`.** Only matters when resolving, which is why the lock also
+  removes the trap: a build host has no GPU, so conda cannot detect the `__cuda` virtual
+  package and resolves the **CPU** jaxlib — an image that imports cleanly, reports no
+  device, and runs every trajectory on CPU. Either way the build reads the linked jaxlib's
   variant out of `conda-meta` and fails if it is not a CUDA build.
 - **nudgeMPNN is installed from a clone, not `pip install git+https://<token>@…`.** pip
   writes the URL it was given into the installed `dist-info/direct_url.json`, which would
