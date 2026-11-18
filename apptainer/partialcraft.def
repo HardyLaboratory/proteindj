@@ -1,0 +1,84 @@
+# PartialCraft: a BindCraft fork adding partial-hallucination design modes and loss terms
+# beyond "it binds", plus nudgeMPNN for the developability terms.
+#
+# Unlike bindcraft.def, which uses FreeBindCraft, this image carries PyRosetta: PartialCraft
+# scores interfaces through functions/pyrosetta_utils.py and src/scoring/rosetta_scorer.py
+# and has no PyRosetta-free code path, so the scoring stage needs it.
+#
+# The build steps live in partialcraft/build_env_{core,app}.sh rather than inline in this
+# file, so that the Dockerfile beside them runs byte-identical steps. See
+# partialcraft/README.md.
+#
+#   cd apptainer && apptainer build --fakeroot partialcraft.sif partialcraft.def
+#
+# Both source repositories are private, so the build needs a token with read access:
+#
+#   APPTAINERENV_GITHUB_TOKEN="$(gh auth token)" apptainer build --fakeroot ...
+#
+# To pin revisions instead of taking the default branches, also pass
+# APPTAINERENV_PARTIALCRAFT_REV and APPTAINERENV_NUDGEMPNN_REV.
+Bootstrap: docker
+From: nvidia/cuda:12.8.0-base-ubuntu24.04
+
+%files
+    partialcraft/build_env_core.sh /build_env_core.sh
+    partialcraft/build_env_app.sh /build_env_app.sh
+
+%post
+    export GITHUB_TOKEN="${GITHUB_TOKEN:-}"
+    export PARTIALCRAFT_REV="${PARTIALCRAFT_REV:-main}"
+    export NUDGEMPNN_REV="${NUDGEMPNN_REV:-main}"
+    # A build host has no GPU, so conda cannot detect the __cuda virtual package and
+    # resolves the CPU jaxlib — an image that imports cleanly, finds no device, and runs
+    # every trajectory on CPU. The build asserts the linked jaxlib is a CUDA build.
+    export CONDA_OVERRIDE_CUDA="${CONDA_OVERRIDE_CUDA:-12.8}"
+
+    bash /build_env_core.sh apt
+    bash /build_env_core.sh miniforge
+    bash /build_env_core.sh condaenv
+    bash /build_env_core.sh colabdesign
+    bash /build_env_app.sh nudgempnn
+    bash /build_env_app.sh code
+    bash /build_env_app.sh shim
+    # Uncomment to bake in the AlphaFold2 parameters (~5.3 GB) instead of binding them.
+    # bash /build_env_app.sh weights
+    bash /build_env_app.sh clean
+    bash /build_env_app.sh verify
+
+    # The token must not survive into the image.
+    unset GITHUB_TOKEN
+
+%environment
+    export PATH="/opt/conda/envs/BindCraft/bin:/opt/conda/condabin:$PATH"
+    export CONDA_PREFIX=/opt/conda/envs/BindCraft
+    export CONDA_DEFAULT_ENV=BindCraft
+    export BASH_ENV=/opt/etc/bashrc
+
+%runscript
+    exec /opt/entrypoint.sh "$@"
+
+%labels
+    org.opencontainers.image.source https://github.com/HardyLaboratory/PartialCraft
+    Description "PartialCraft: BindCraft fork with partial hallucination and nudge losses"
+
+%help
+    PartialCraft with PyRosetta, ColabDesign pinned to the commit the fork is based on,
+    and nudgeMPNN. The code sits at /opt/BindCraft; the entrypoint activates the BindCraft
+    conda environment and runs whatever it is given, or opens a shell with no arguments.
+
+    The AlphaFold2 parameters are not in the image unless the weights step above was
+    enabled. Bind them in and point af_params_dir at them:
+
+        apptainer run --nv \
+            --bind /path/to/params:/opt/af2/params \
+            partialcraft.sif python -u /opt/BindCraft/bindcraft_refactored.py \
+                --settings ./settings_target/PDL1.json \
+                --filters ./settings_filters/default_filters.json \
+                --advanced ./settings_advanced/default_4stage_multimer.json
+
+    To run a working tree instead of the baked checkout, bind it over /opt/BindCraft.
+    Every run prints a provenance block naming the engine root and its git HEAD; read it
+    to confirm the mount took effect.
+
+    PyRosetta is free for academic use under the licence accepted at download and is
+    licensed separately for commercial use.
