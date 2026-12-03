@@ -181,6 +181,7 @@ process RunPC {
     export MPLCONFIGDIR="\$PWD/tmp"
 
     python -u /opt/BindCraft/bindcraft_refactored.py \
+        --no-pyrosetta \
         --settings ${settings_json} \
         --filters ${filters_json} \
         --advanced ${advanced_json} \
