@@ -10,7 +10,6 @@ declare -A CONTAINERS=(
     ["boltzgen"]="boltzgen.def"
     ["dl_binder_design"]="dl_binder_design.def"
     ["fampnn"]="fampnn.def"
-    ["partialcraft"]="partialcraft.def"
     ["python_tools"]="python_tools.def"
     ["rfdiffusion"]="rfdiffusion.def"
     ["rfd4"]="rfd4.def"
@@ -23,7 +22,6 @@ BUILD_BOLTZ2=1
 BUILD_BOLTZGEN=1
 BUILD_DL_BINDER_DESIGN=1
 BUILD_FAMPNN=1
-BUILD_PARTIALCRAFT=1
 BUILD_PYTHON_TOOLS=1
 BUILD_RFDIFFUSION=1
 BUILD_RFD4=1
@@ -53,8 +51,8 @@ module reset
 module load apptainer
 module load micromamba
 
-# partialcraft.def clones two private repositories, so it needs a token with read access.
-# Export GITHUB_TOKEN before submitting; harmless for the containers that ignore it.
+# Containers cloning private repositories need a token with read access. Export
+# GITHUB_TOKEN before submitting; harmless for the containers that ignore it.
 export APPTAINERENV_GITHUB_TOKEN="\${GITHUB_TOKEN:-}"
 
 echo "Starting build for ${name}..."

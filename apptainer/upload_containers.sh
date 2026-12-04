@@ -13,7 +13,6 @@ CONTAINERS=(
     "boltzgen"
     "dl_binder_design"
     "fampnn"
-    "partialcraft"
     "python_tools"
     "rfdiffusion"
     "rfd4"
