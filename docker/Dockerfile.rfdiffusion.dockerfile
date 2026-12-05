@@ -22,7 +22,7 @@ RUN apt-get update --quiet && \
         python3-pip && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
-RUN git clone https://github.com/PapenfussLab/RFdiffusion /app/RFdiffusion && \
+RUN git clone https://github.com/HardyLaboratory/RFdiffusion /app/RFdiffusion && \
     git -C /app/RFdiffusion checkout 0938f87
 
 RUN pip install \
@@ -82,7 +82,7 @@ RUN apt-get update --quiet && \
         wget && \
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
-RUN git clone https://github.com/PapenfussLab/RFdiffusion /app/RFdiffusion && \
+RUN git clone https://github.com/HardyLaboratory/RFdiffusion /app/RFdiffusion && \
     git -C /app/RFdiffusion checkout 0938f87
 
 RUN pip install \

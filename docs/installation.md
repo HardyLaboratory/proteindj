@@ -31,7 +31,7 @@ Before starting, ensure you have:
 First, clone the ProteinDJ repository:
 
 ```bash
-git clone https://github.com/PapenfussLab/proteindj
+git clone https://github.com/HardyLaboratory/proteindj
 cd proteindj
 ```
 
@@ -405,7 +405,7 @@ After successful installation:
 If you encounter issues:
 
 1. **Check the [Troubleshooting Guide](TROUBLESHOOTING.md)**
-2. **Search existing [GitHub Issues](https://github.com/PapenfussLab/proteindj/issues)**
+2. **Search existing [GitHub Issues](https://github.com/HardyLaboratory/proteindj/issues)**
 3. **Create a new issue** with detailed error information
 
 ---

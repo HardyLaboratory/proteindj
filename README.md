@@ -51,7 +51,7 @@ ProteinDJ requires that [Apptainer](https://apptainer.org/docs/admin/main/instal
 First, clone the repo for ProteinDJ:
 
 ```
-git clone https://github.com/PapenfussLab/proteindj
+git clone https://github.com/HardyLaboratory/proteindj
 cd proteindj
 ```
 

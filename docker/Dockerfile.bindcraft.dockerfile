@@ -54,7 +54,7 @@ ENV PROTEINDJ_TOOL=bindcraft \
 
 RUN pip install --no-deps git+https://github.com/sokrypton/ColabDesign.git@8fd167defd1b0f98e29f00584ff4f3987e6935dc
 
-RUN git clone https://github.com/PapenfussLab/FreeBindCraft.git /opt/BindCraft && \
+RUN git clone https://github.com/HardyLaboratory/FreeBindCraft.git /opt/BindCraft && \
     git -C /opt/BindCraft checkout 7a202e2 && \
     chmod +x /opt/BindCraft/functions/DAlphaBall.gcc \
              /opt/BindCraft/functions/dssp \

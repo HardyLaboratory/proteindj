@@ -67,7 +67,7 @@ RUN pip install \
         joblib \
         pandas
 
-RUN git clone https://github.com/PapenfussLab/fampnn.git /app/fampnn && \
+RUN git clone https://github.com/HardyLaboratory/fampnn.git /app/fampnn && \
     git -C /app/fampnn checkout 18363df && \
     pip install -e /app/fampnn
 
