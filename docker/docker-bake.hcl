@@ -1,5 +1,5 @@
 variable "REGISTRY" {
-  default = "ghcr.io/hardylaboratory/proteindj"
+  default = "docker.io/hardylaboratory"
 }
 
 variable "VERSION" {
@@ -43,7 +43,7 @@ group "default" {
 # CPU-only, so it has no backend suffix.
 target "python_tools" {
   dockerfile = "Dockerfile.python_tools.dockerfile"
-  tags       = ["${REGISTRY}/python_tools:${VERSION}"]
+  tags       = ["${REGISTRY}/proteindj-python_tools:${VERSION}"]
   platforms  = ["linux/amd64"]
   labels = {
     "org.opencontainers.image.source"  = SOURCE_URL
@@ -63,7 +63,7 @@ target "gpu" {
     ROCM_VERSION     = tool == "dl_binder_design" ? ROCM6_VERSION : ROCM7_VERSION
     TORCH_ROCM_INDEX = tool == "dl_binder_design" ? TORCH_ROCM6_INDEX : TORCH_ROCM7_INDEX
   }
-  tags      = ["${REGISTRY}/${tool}:${VERSION}-${backend}"]
+  tags      = ["${REGISTRY}/proteindj-${tool}:${VERSION}-${backend}"]
   platforms = ["linux/amd64"]
   labels = {
     "org.opencontainers.image.source"  = SOURCE_URL
