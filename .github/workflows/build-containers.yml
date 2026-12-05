@@ -76,25 +76,53 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # The registry cache avoids the 10 GB GitHub Actions cache limit.
-      - name: Build and push ${{ matrix.target }}
+      # Only the SIF is published; the image is an intermediate OCI archive. The registry cache
+      # avoids the 10 GB GitHub Actions cache limit.
+      - name: Build ${{ matrix.target }}
         uses: docker/bake-action@v5
         with:
           workdir: docker
           targets: ${{ matrix.target }}
-          push: true
           set: |
+            *.output=type=oci,dest=${{ runner.temp }}/image.tar
             *.cache-from=type=registry,ref=${{ env.REGISTRY }}/cache:${{ matrix.target }}
             *.cache-to=type=registry,ref=${{ env.REGISTRY }}/cache:${{ matrix.target }},mode=max,image-manifest=true,oci-mediatypes=true
 
-      - name: Free space before testing
+      - name: Free space before converting
         run: |
           docker buildx prune --all --force
           docker system prune --all --force --volumes
           df -h /
 
+      - name: Install Apptainer
+        run: |
+          sudo add-apt-repository -y ppa:apptainer/ppa
+          sudo apt-get update --quiet
+          sudo apt-get install --yes --quiet apptainer
+          # Ubuntu 24.04 blocks the unprivileged user namespaces that rootless Apptainer needs.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Convert ${{ matrix.image }} to SIF
+        env:
+          APPTAINER_TMPDIR: ${{ runner.temp }}
+          APPTAINER_DISABLE_CACHE: "true"
+        run: |
+          # zstd level 19 is about 20% smaller than gzip, which shortens the download.
+          apptainer build --mksquashfs-args "-comp zstd -Xcompression-level 19 -b 1M" \
+              "${RUNNER_TEMP}/image.sif" "oci-archive:${RUNNER_TEMP}/image.tar"
+          rm -f "${RUNNER_TEMP}/image.tar"
+          ls -lh "${RUNNER_TEMP}/image.sif"
+          df -h /
+
       # CPU-only import and --help checks; GPU runs are tested on the cluster.
       - name: Smoke test ${{ matrix.image }}
+        run: apptainer exec "${RUNNER_TEMP}/image.sif" bash /opt/smoke/smoke_test.sh
+
+      # The SIF takes the image's tag, so it is downloaded with oras://.
+      - name: Publish ${{ matrix.image }}
+        env:
+          GHCR_USERNAME: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          docker pull "${{ matrix.image }}"
-          docker run --rm "${{ matrix.image }}" bash /opt/smoke/smoke_test.sh
+          apptainer push --docker-username "${GHCR_USERNAME}" --docker-password "${GHCR_TOKEN}" \
+              "${RUNNER_TEMP}/image.sif" "oras://${{ matrix.image }}"
