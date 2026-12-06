@@ -61,6 +61,14 @@ workflow {
         throw new IllegalArgumentException("Invalid design mode: ${params.design_mode}. Must be one of: ${VALID_MODES.join(', ')}")
     }
 
+    if (!(params.gpu_backend in ['cuda', 'rocm'])) {
+        throw new IllegalArgumentException("Invalid gpu_backend: ${params.gpu_backend}. Must be 'cuda' or 'rocm'.")
+    }
+    // RFD4 has no cuEquivariance on ROCm and runs its torch fallbacks.
+    if (params.gpu_backend == 'rocm' && params.design_mode == 'rfd4_denovo') {
+        log.warn "rfd4_denovo on gpu_backend 'rocm' is experimental: RFD4 is not supported on AMD GPUs upstream."
+    }
+
     // Auto-detect monomer vs binder behavior for RFdiffusion/BoltzGen modes (computed once, used throughout)
     def running_fold_design = !params.skip_fold && !params.skip_fold_seq && !params.skip_fold_seq_pred
     def is_binder_mode
@@ -89,6 +97,9 @@ workflow {
     if (params.skip_fold_seq_pred && params.rank_designs) {
         error("--rank_designs cannot be used with --skip_fold_seq_pred since no prediction metrics are generated to rank on.")
     }
+
+    // Fail fast if the model directories needed by the stages that will run are missing
+    ModelValidator.validate(params)
 
     // Validate ranking metric matches prediction method
     def ranking_metric = null
@@ -129,7 +140,7 @@ workflow {
     println("╚═╝     ╚═╝  ╚═╝ ╚═════╝    ╚═╝   ╚══════╝╚═╝╚═╝  ╚═══╝╚═════╝  ╚════╝ ")
     println("                   ProteinDJ Protein Design Pipeline                   ")
     println("         Developers: Dylan Silke, Josh Hardy, Julie Iskander,          ")
-    println("                  Junqi Pan, Thomas Litfin, David Ladd                 ")
+    println("         Junqi Pan, Thomas Litfin, David Ladd, Sarah Beecroft          ")
     println("***********************************************************************")
     println("* Pipeline Mode: ${params.design_mode}")
     println("* Number of designs: ${num_designs}")
