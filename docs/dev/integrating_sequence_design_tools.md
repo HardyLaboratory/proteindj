@@ -80,7 +80,7 @@ with these hard requirements:
   in the same upstream repo) and binds the externally-downloaded weights directory:
   ```groovy
   withLabel: MPNN {
-      container = "${params.container_registry}/dl_binder_design:${params.container_version}-${params.gpu_backend}"
+      container = "${params.container_registry}/proteindj-dl_binder_design:${params.container_version}-${params.gpu_backend}"
       containerOptions = """${params.gpu_backend == 'rocm' ? '--rocm' : '--nv'} \
           --bind ${params.mpnn_models}:/ProteinMPNN/ \
           --bind ${projectDir}/scripts:/scripts \
@@ -94,7 +94,7 @@ with these hard requirements:
   is no `fampnn_models` param at all:
   ```groovy
   withLabel: FAMPNN {
-      container = "${params.container_registry}/fampnn:${params.container_version}-${params.gpu_backend}"
+      container = "${params.container_registry}/proteindj-fampnn:${params.container_version}-${params.gpu_backend}"
       containerOptions = """${params.gpu_backend == 'rocm' ? '--rocm' : '--nv'} \
           --bind ${projectDir}/scripts:/scripts \
           --bind ${projectDir} \

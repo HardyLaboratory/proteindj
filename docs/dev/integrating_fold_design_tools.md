@@ -77,7 +77,7 @@ with these hard requirements:
 - [nextflow.config](../nextflow.config) declares a process label block:
   ```groovy
   withLabel: BC {
-      container = "${params.container_registry}/bindcraft:${params.container_version}-${params.gpu_backend}"
+      container = "${params.container_registry}/proteindj-bindcraft:${params.container_version}-${params.gpu_backend}"
       containerOptions = """${params.gpu_backend == 'rocm' ? '--rocm' : '--nv'} \
           --bind ${params.af2_models}:/af2params \
           """
