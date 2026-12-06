@@ -109,10 +109,10 @@ jobs:
       # mksquashfs at zstd level 19 can exhaust the runner's 15 GiB of RAM on large images.
       - name: Add swap
         run: |
-          sudo fallocate -l 16G /swapfile
-          sudo chmod 600 /swapfile
-          sudo mkswap /swapfile
-          sudo swapon /swapfile
+          sudo fallocate -l 16G /swapfile-extra
+          sudo chmod 600 /swapfile-extra
+          sudo mkswap /swapfile-extra
+          sudo swapon /swapfile-extra
           free -h
 
       - name: Convert ${{ matrix.image }} to SIF
