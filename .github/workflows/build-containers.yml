@@ -106,13 +106,22 @@ jobs:
           # Ubuntu 24.04 blocks the unprivileged user namespaces that rootless Apptainer needs.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
+      # mksquashfs at zstd level 19 can exhaust the runner's 15 GiB of RAM on large images.
+      - name: Add swap
+        run: |
+          sudo fallocate -l 16G /swapfile
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          free -h
+
       - name: Convert ${{ matrix.image }} to SIF
         env:
           APPTAINER_TMPDIR: ${{ runner.temp }}
           APPTAINER_DISABLE_CACHE: "true"
         run: |
           # zstd level 19 is about 20% smaller than gzip, which shortens the download.
-          apptainer build --mksquashfs-args "-comp zstd -Xcompression-level 19 -b 1M" \
+          apptainer -v build --mksquashfs-args "-comp zstd -Xcompression-level 19 -b 1M" \
               "${RUNNER_TEMP}/image.sif" "oci-archive:${RUNNER_TEMP}/image.tar"
           rm -f "${RUNNER_TEMP}/image.tar"
           ls -lh "${RUNNER_TEMP}/image.sif"
