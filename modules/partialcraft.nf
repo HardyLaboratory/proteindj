@@ -216,7 +216,7 @@ process AnalysePC {
         --binder_chain ${params.pc_binder_chain} \
         --input_pdb ${input_pdb} \
         --design_mode ${params.pc_design_mode} \
-        ${params.pc_positions ? "--positions ${params.pc_positions}" : ''} \
+        ${params.pc_positions ? "--positions '${params.pc_positions}'" : ''} \
         ${params.pc_fix_interface_residues ? '--fix_interface_residues' : ''} \
         2>&1 | tee partialcraft_analysis.log
 

@@ -171,8 +171,7 @@
         },
         "pc_positions": {
           "type": "string",
-          "description": "Binder residue ranges held fixed, in the input PDB numbering, e.g. '5-20,45-60'. Required for 'partial'.",
-          "default": "5-20,45-60"
+          "description": "Binder residue ranges held fixed, in the input PDB numbering, e.g. '5-20,45-60'. Required for 'partial'."
         },
         "pc_region_lengths": {
           "type": "string",

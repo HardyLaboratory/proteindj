@@ -55,7 +55,11 @@ def chain_length(chain):
 
 
 def parse_ranges(spec):
-    """'5-20,45' -> [(5, 20), (45, 45)]. Chain prefixes are tolerated and dropped."""
+    """'5-20,45' -> [(5, 20), (45, 45)]. Chain prefixes are tolerated and dropped.
+
+    Sorted, because locate_segments scans the design binder N to C and never looks back,
+    so a spec written out of order would leave its earlier segments unfindable.
+    """
     out = []
     if not spec:
         return out
@@ -69,7 +73,7 @@ def parse_ranges(spec):
             out.append((int(lo), int(hi)))
         else:
             out.append((int(part), int(part)))
-    return out
+    return sorted(out)
 
 
 def standard_residues(chain):
