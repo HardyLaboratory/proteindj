@@ -174,34 +174,26 @@
           "description": "Binder residue ranges held fixed, in the input PDB numbering, e.g. '5-20,45-60'. Required for 'partial'.",
           "default": "5-20,45-60"
         },
-        "pc_loops": {
-          "type": "string",
-          "description": "Residues connecting each consecutive pair of fixed segments, as a JSON array. One fewer entry than there are segments."
-        },
-        "pc_order": {
-          "type": "string",
-          "description": "Order the fixed segments are connected in, as a JSON array."
-        },
         "pc_length_adjustments": {
           "type": "string",
-          "description": "Residues to add or remove per variable region, as a JSON array."
+          "description": "Residues to add or remove per variable region, as a JSON array. Partial mode only."
         },
         "pc_terminal_extensions": {
           "type": "string",
-          "description": "Residues added beyond the first and last fixed segment, as a JSON array of [N_terminal, C_terminal]."
+          "description": "Residues added beyond the first and last fixed segment, as a JSON array of [N_terminal, C_terminal]. Partial mode only."
         },
         "pc_mask_rebuilt_region": {
           "type": "boolean",
           "default": false,
-          "description": "Drop the input coordinates over the rebuilt positions so the design is not templated on what was there."
+          "description": "Drop the input coordinates over the rebuilt positions so the design is not templated on what was there. Partial mode only."
         },
         "pc_target_fixed_positions": {
           "type": "string",
-          "description": "Target positions held fixed."
+          "description": "Target positions held fixed. Partial mode only."
         },
         "pc_target_crop_pos": {
           "type": "string",
-          "description": "Centre of a target crop; distal target residues are removed from the model."
+          "description": "Centre of a target crop; distal target residues are removed from the model. Partial mode only."
         },
         "pc_target_crop_radius": {
           "type": "number",

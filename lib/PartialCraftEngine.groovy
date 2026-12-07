@@ -39,7 +39,20 @@ class PartialCraftEngine extends DesignEngine {
             throw new IllegalArgumentException("pc_positions format invalid. Acceptable: '5-20,45-60' or '5-20,45'. Got '${params.pc_positions}'.")
         }
 
-        ['pc_loops', 'pc_order', 'pc_length_adjustments', 'pc_terminal_extensions'].each { name ->
+        // PartialCraft reads these only on the partial-hallucination path and refuses them
+        // elsewhere rather than ignoring them: an ignored key leaves the trajectory on the
+        // defaults, which still completes and writes plausible results for a different
+        // experiment. Caught here so the launch fails, not a task already holding a GPU.
+        if (params.pc_design_mode != 'partial') {
+            def offenders = ['pc_length_adjustments', 'pc_terminal_extensions',
+                             'pc_mask_rebuilt_region', 'pc_target_fixed_positions',
+                             'pc_target_crop_pos'].findAll { params[it] }
+            if (offenders) {
+                throw new IllegalArgumentException("${offenders.join(', ')} ${offenders.size() == 1 ? 'is' : 'are'} read only when pc_design_mode is 'partial', and pc_design_mode is '${params.pc_design_mode}'. Drop them, or switch to 'partial'.")
+            }
+        }
+
+        ['pc_length_adjustments', 'pc_terminal_extensions'].each { name ->
             def value = params[name]
             if (value && !value.toString().trim().startsWith('[')) {
                 throw new IllegalArgumentException("${name} must be a JSON array, e.g. '[0, 0, 3]'. Got '${value}'.")
