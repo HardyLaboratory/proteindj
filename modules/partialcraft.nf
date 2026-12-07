@@ -23,6 +23,7 @@ process PrepPC {
         design_length          : params.design_length,
         hotspot_residues       : params.hotspot_residues,
         positions              : params.pc_positions,
+        region_lengths         : params.pc_region_lengths,
         length_adjustments     : params.pc_length_adjustments,
         terminal_extensions    : params.pc_terminal_extensions,
         target_fixed_positions : params.pc_target_fixed_positions,
@@ -116,7 +117,7 @@ def json_list(raw, name):
         raise ValueError("%s must be a JSON array, got %r" % (name, raw))
     return parsed
 
-for key in ("length_adjustments", "terminal_extensions"):
+for key in ("region_lengths", "length_adjustments", "terminal_extensions"):
     value = json_list(P[key], "pc_" + key)
     if value is not None:
         settings[key] = value

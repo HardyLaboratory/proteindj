@@ -594,6 +594,13 @@
       ],
       "description": "Max RMSD between all chains of Boltz-2 prediction and input design. e.g. 2.5"
     },
+    "boltz_max_rmsd_designed": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Max RMSD of the designed residues between Boltz-2 prediction and input design, after aligning the whole monomer. Monomer modes only. e.g. 2"
+    },
     "boltz_max_rmsd_binder": {
       "type": [
         "number",
@@ -649,6 +656,13 @@
         "null"
       ],
       "description": "Minimum pLDDT score e.g. 0.85"
+    },
+    "boltz_min_plddt_designed": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Minimum mean pLDDT score of the designed residues. Monomer modes only. e.g. 0.85"
     },
     "boltz_min_iplddt": {
       "type": [
@@ -1546,6 +1560,13 @@
       ],
       "description": "Max RMSD between all chains of Boltz-2 prediction and input design. e.g. 2.5"
     },
+    "boltz_max_rmsd_designed": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Max RMSD of the designed residues between Boltz-2 prediction and input design, after aligning the whole monomer. Monomer modes only. e.g. 2"
+    },
     "boltz_max_rmsd_binder": {
       "type": [
         "number",
@@ -1601,6 +1622,13 @@
         "null"
       ],
       "description": "Minimum pLDDT score e.g. 0.85"
+    },
+    "boltz_min_plddt_designed": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Minimum mean pLDDT score of the designed residues. Monomer modes only. e.g. 0.85"
     },
     "boltz_min_iplddt": {
       "type": [
@@ -2499,6 +2527,13 @@
       ],
       "description": "Max RMSD between all chains of Boltz-2 prediction and input design. e.g. 2.5"
     },
+    "boltz_max_rmsd_designed": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Max RMSD of the designed residues between Boltz-2 prediction and input design, after aligning the whole monomer. Monomer modes only. e.g. 2"
+    },
     "boltz_max_rmsd_binder": {
       "type": [
         "number",
@@ -2554,6 +2589,13 @@
         "null"
       ],
       "description": "Minimum pLDDT score e.g. 0.85"
+    },
+    "boltz_min_plddt_designed": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Minimum mean pLDDT score of the designed residues. Monomer modes only. e.g. 0.85"
     },
     "boltz_min_iplddt": {
       "type": [
@@ -3449,6 +3491,13 @@
       ],
       "description": "Max RMSD between all chains of Boltz-2 prediction and input design. e.g. 2.5"
     },
+    "boltz_max_rmsd_designed": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Max RMSD of the designed residues between Boltz-2 prediction and input design, after aligning the whole monomer. Monomer modes only. e.g. 2"
+    },
     "boltz_max_rmsd_binder": {
       "type": [
         "number",
@@ -3504,6 +3553,13 @@
         "null"
       ],
       "description": "Minimum pLDDT score e.g. 0.85"
+    },
+    "boltz_min_plddt_designed": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Minimum mean pLDDT score of the designed residues. Monomer modes only. e.g. 0.85"
     },
     "boltz_min_iplddt": {
       "type": [
@@ -4407,6 +4463,13 @@
       ],
       "description": "Max RMSD between all chains of Boltz-2 prediction and input design. e.g. 2.5"
     },
+    "boltz_max_rmsd_designed": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Max RMSD of the designed residues between Boltz-2 prediction and input design, after aligning the whole monomer. Monomer modes only. e.g. 2"
+    },
     "boltz_max_rmsd_binder": {
       "type": [
         "number",
@@ -4462,6 +4525,13 @@
         "null"
       ],
       "description": "Minimum pLDDT score e.g. 0.85"
+    },
+    "boltz_min_plddt_designed": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Minimum mean pLDDT score of the designed residues. Monomer modes only. e.g. 0.85"
     },
     "boltz_min_iplddt": {
       "type": [
@@ -4812,6 +4882,19 @@
       "description": "Target residues the binder should NOT contact. Comma-separated tokens, each a chain-qualified residue e.g. 'A200', a chain-qualified range e.g. 'A210-215', or a bare chain ID e.g. 'B' meaning the whole chain. Optional for boltzgen_denovo and boltzgen_motifscaff binder design modes. e.g. 'A200,A210-215,B'.",
       "pattern": "^[A-Z](\\d+(-\\d+)?)?(,[A-Z](\\d+(-\\d+)?)?)*$"
     },
+    "bg_use_kernels": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Whether BoltzGen uses its cuEquivariance GPU kernels. Choose from 'auto' (use kernels if the GPU compute capability is >= 8), 'true' or 'false'. Set to 'false' on AMD/ROCm GPUs, where the kernels are unavailable. Applies to boltzgen_denovo and boltzgen_motifscaff modes.",
+      "enum": [
+        "auto",
+        "true",
+        "false"
+      ],
+      "example": "auto"
+    },
     "seq_method": {
       "type": [
         "string",
@@ -5319,6 +5402,13 @@
       ],
       "description": "Max RMSD between all chains of Boltz-2 prediction and input design. e.g. 2.5"
     },
+    "boltz_max_rmsd_designed": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Max RMSD of the designed residues between Boltz-2 prediction and input design, after aligning the whole monomer. Monomer modes only. e.g. 2"
+    },
     "boltz_max_rmsd_binder": {
       "type": [
         "number",
@@ -5374,6 +5464,13 @@
         "null"
       ],
       "description": "Minimum pLDDT score e.g. 0.85"
+    },
+    "boltz_min_plddt_designed": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Minimum mean pLDDT score of the designed residues. Monomer modes only. e.g. 0.85"
     },
     "boltz_min_iplddt": {
       "type": [
@@ -5723,6 +5820,19 @@
       "description": "Target residues the binder should NOT contact. Comma-separated tokens, each a chain-qualified residue e.g. 'A200', a chain-qualified range e.g. 'A210-215', or a bare chain ID e.g. 'B' meaning the whole chain. Optional for boltzgen_denovo and boltzgen_motifscaff binder design modes. e.g. 'A200,A210-215,B'.",
       "pattern": "^[A-Z](\\d+(-\\d+)?)?(,[A-Z](\\d+(-\\d+)?)?)*$"
     },
+    "bg_use_kernels": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Whether BoltzGen uses its cuEquivariance GPU kernels. Choose from 'auto' (use kernels if the GPU compute capability is >= 8), 'true' or 'false'. Set to 'false' on AMD/ROCm GPUs, where the kernels are unavailable. Applies to boltzgen_denovo and boltzgen_motifscaff modes.",
+      "enum": [
+        "auto",
+        "true",
+        "false"
+      ],
+      "example": "auto"
+    },
     "seq_method": {
       "type": [
         "string",
@@ -6230,6 +6340,13 @@
       ],
       "description": "Max RMSD between all chains of Boltz-2 prediction and input design. e.g. 2.5"
     },
+    "boltz_max_rmsd_designed": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Max RMSD of the designed residues between Boltz-2 prediction and input design, after aligning the whole monomer. Monomer modes only. e.g. 2"
+    },
     "boltz_max_rmsd_binder": {
       "type": [
         "number",
@@ -6285,6 +6402,13 @@
         "null"
       ],
       "description": "Minimum pLDDT score e.g. 0.85"
+    },
+    "boltz_min_plddt_designed": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "description": "Minimum mean pLDDT score of the designed residues. Monomer modes only. e.g. 0.85"
     },
     "boltz_min_iplddt": {
       "type": [

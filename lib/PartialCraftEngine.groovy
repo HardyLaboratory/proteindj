@@ -44,7 +44,7 @@ class PartialCraftEngine extends DesignEngine {
         // defaults, which still completes and writes plausible results for a different
         // experiment. Caught here so the launch fails, not a task already holding a GPU.
         if (params.pc_design_mode != 'partial') {
-            def offenders = ['pc_length_adjustments', 'pc_terminal_extensions',
+            def offenders = ['pc_region_lengths', 'pc_length_adjustments', 'pc_terminal_extensions',
                              'pc_mask_rebuilt_region', 'pc_target_fixed_positions',
                              'pc_target_crop_pos'].findAll { params[it] }
             if (offenders) {
@@ -52,7 +52,20 @@ class PartialCraftEngine extends DesignEngine {
             }
         }
 
-        ['pc_length_adjustments', 'pc_terminal_extensions'].each { name ->
+        // pc_region_lengths gives each variable region's length outright; the other two give
+        // deltas from the input. The two spellings count the regions differently, so a run
+        // setting both describes two different binders and PartialCraft refuses it.
+        if (params.pc_region_lengths) {
+            def also = ['pc_length_adjustments', 'pc_terminal_extensions'].findAll { params[it] }
+            if (also) {
+                throw new IllegalArgumentException("pc_region_lengths cannot be combined with ${also.join(' or ')}. pc_region_lengths states the length of every variable region, so it replaces both; drop the other.")
+            }
+            if (params.pc_region_lengths.toString().replaceAll(/[\[\]\s]/, '').isEmpty()) {
+                throw new IllegalArgumentException("pc_region_lengths must name every variable region pc_positions leaves, e.g. '[\"10-20\", 30]'. Omit it to leave them all unchanged.")
+            }
+        }
+
+        ['pc_region_lengths', 'pc_length_adjustments', 'pc_terminal_extensions'].each { name ->
             def value = params[name]
             if (value && !value.toString().trim().startsWith('[')) {
                 throw new IllegalArgumentException("${name} must be a JSON array, e.g. '[0, 0, 3]'. Got '${value}'.")
@@ -90,6 +103,9 @@ class PartialCraftEngine extends DesignEngine {
         messages << "* Target chains = ${params.pc_chains ?: 'auto-detected from input_pdb'}"
         if (params.pc_positions) {
             messages << "* Fixed binder positions = ${params.pc_positions}"
+        }
+        if (params.pc_region_lengths) {
+            messages << "* Region lengths = ${params.pc_region_lengths}"
         }
         if (params.pc_terminal_extensions) {
             messages << "* Terminal extensions = ${params.pc_terminal_extensions}"

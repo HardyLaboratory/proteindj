@@ -103,3 +103,5 @@ RUN ! python -c "import pyrosetta" 2>/dev/null && \
 
 ENV BINDCRAFT_HOME=/opt/BindCraft
 WORKDIR /opt/BindCraft
+
+COPY smoke/ /opt/smoke/

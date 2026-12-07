@@ -39,8 +39,8 @@ def get_fixed_residues(pdb_path, json_path=None):
         try:
             json_data = read_json_file(json_path)
             
-            # Look for the inpaint_seq array. Only one of these keys will be present,
-            # depending on which fold design tool (RFdiffusion, BindCraft, BoltzGen,
+            # Look for inpaint_seq array (True means fixed). Only one of these keys will be
+            # present, depending on which fold design tool (RFdiffusion, BindCraft, BoltzGen,
             # PartialCraft) produced this fold.
             inpaint_key = next(
                 (k for k in ('rfd_inpaint_seq', 'bc_inpaint_seq', 'bg_inpaint_seq', 'pc_inpaint_seq')
