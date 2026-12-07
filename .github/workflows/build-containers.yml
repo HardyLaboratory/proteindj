@@ -84,6 +84,10 @@ jobs:
       # avoids the 10 GB GitHub Actions cache limit.
       - name: Build ${{ matrix.target }}
         uses: docker/bake-action@v5
+        env:
+          # Only the partialcraft targets declare this secret, so every other build runs
+          # without it. See docker/docker-bake.hcl.
+          PARTIALCRAFT_TOKEN: ${{ secrets.PARTIALCRAFT_TOKEN }}
         with:
           workdir: docker
           targets: ${{ matrix.target }}

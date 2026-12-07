@@ -13,8 +13,10 @@
 # --no-pyrosetta, which uses FreeBindCraft's OpenMM/FreeSASA/sc/FASPR substitutes; the
 # four binaries are vendored in PartialCraft's functions/.
 #
-#   docker build -f docker/Dockerfile.partialcraft.dockerfile \
-#       --platform linux/amd64 --secret id=gh_token,env=GITHUB_TOKEN docker/
+# Built through bake, like every other image. The token reaches the build as a secret, so it
+# never lands in a layer, and it needs read access to PartialCraft and NudgeMPNN:
+#
+#   cd docker && PARTIALCRAFT_TOKEN="$(gh auth token)" docker buildx bake partialcraft-cuda
 ARG GPU_BACKEND=cuda
 ARG ROCM_VERSION=7.0.2
 
