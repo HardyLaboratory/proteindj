@@ -33,7 +33,7 @@ test = [
 ]
 
 [project.urls]
-"Repository" = "https://github.com/PapenfussLab/proteindj.git"
+"Repository" = "https://github.com/HardyLaboratory/proteindj.git"
 
 [project.scripts]
 bindsweeper = "bindsweeper.cli:cli"

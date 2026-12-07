@@ -76,24 +76,16 @@ nextflow_function {
         }
         then {
             assert function.success
-            def models = File.createTempDir('rfd4-models-', '')
-            new File(models, 'config.json').text = '{}'
-            new File(models, 'model.safetensors').text = ''
             def base = [design_mode: 'rfd4_denovo', design_length: '60-100',
-                        input_pdb: 'target.pdb', seqs_per_design: 1,
-                        rfd4_models: models.absolutePath]
+                        input_pdb: 'target.pdb', seqs_per_design: 1]
+            new RFD4Engine(base + [rfd4_inference_batch_size: 4], true).validateParams()
+            def threw = false
             try {
-                new RFD4Engine(base + [rfd4_inference_batch_size: 4], true).validateParams()
-                def threw = false
-                try {
-                    new RFD4Engine(base + [rfd4_inference_batch_size: 0], true).validateParams()
-                } catch (IllegalArgumentException e) {
-                    threw = true
-                }
-                assert threw
-            } finally {
-                models.deleteDir()
+                new RFD4Engine(base + [rfd4_inference_batch_size: 0], true).validateParams()
+            } catch (IllegalArgumentException e) {
+                threw = true
             }
+            assert threw
         }
     }
 
@@ -230,6 +222,42 @@ nextflow_function {
                 threw = true
             }
             assert threw
+        }
+    }
+
+    test("BoltzGenEngine.validateParams rejects an invalid bg_use_kernels value") {
+        when {
+            function {
+                """
+                input[0] = "[A1-88/0]"
+                """
+            }
+        }
+        then {
+            assert function.success
+            def threw = false
+            try {
+                new BoltzGenEngine([design_mode: "boltzgen_denovo", design_length: "65-150", bg_use_kernels: "maybe"], false).validateParams()
+            } catch (IllegalArgumentException e) {
+                threw = true
+            }
+            assert threw
+        }
+    }
+
+    test("BoltzGenEngine.validateParams accepts bg_use_kernels as a string or boolean") {
+        when {
+            function {
+                """
+                input[0] = "[A1-88/0]"
+                """
+            }
+        }
+        then {
+            assert function.success
+            ["auto", "true", "false", "FALSE", true, false, null].each { value ->
+                new BoltzGenEngine([design_mode: "boltzgen_denovo", design_length: "65-150", bg_use_kernels: value], false).validateParams()
+            }
         }
     }
 
