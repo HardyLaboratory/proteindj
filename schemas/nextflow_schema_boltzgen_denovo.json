@@ -21,12 +21,12 @@
         },
         "num_designs": {
           "type": "integer",
-          "default": 8,
+          "default": 1,
           "description": "Number of designs to generate using RFdiffusion or Bindcraft."
         },
         "seqs_per_design": {
           "type": "integer",
-          "default": 8,
+          "default": 1,
           "description": "Number of sequences to generate per design."
         },
         "out_dir": {
@@ -720,7 +720,7 @@
         },
         "gpus": {
           "type": "integer",
-          "default": 4,
+          "default": 2,
           "description": "Number of GPUs to request."
         },
         "cpus": {
