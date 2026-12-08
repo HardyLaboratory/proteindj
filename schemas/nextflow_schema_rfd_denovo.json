@@ -757,7 +757,7 @@
         },
         "gpus": {
           "type": "integer",
-          "default": 4,
+          "default": 2,
           "description": "Number of GPUs to request."
         },
         "cpus": {
