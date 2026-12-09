@@ -13,8 +13,10 @@
 # --no-pyrosetta, which uses FreeBindCraft's OpenMM/FreeSASA/sc/FASPR substitutes; the
 # four binaries are vendored in PartialCraft's functions/.
 #
-#   docker build -f docker/Dockerfile.partialcraft.dockerfile \
-#       --platform linux/amd64 --secret id=gh_token,env=GITHUB_TOKEN docker/
+# Built through bake, like every other image. The token reaches the build as a secret, so it
+# never lands in a layer, and it needs read access to PartialCraft and NudgeMPNN:
+#
+#   cd docker && PARTIALCRAFT_TOKEN="$(gh auth token)" docker buildx bake partialcraft-cuda
 ARG GPU_BACKEND=cuda
 ARG ROCM_VERSION=7.0.2
 
@@ -65,7 +67,9 @@ ENV JAX_PLATFORMS=rocm,cpu \
 
 FROM build-${GPU_BACKEND} AS final
 ARG GPU_BACKEND
-ARG PARTIALCRAFT_REV=no-pyrosetta
+# PartialCraft main at 2026-12-07, which contains the whole no-pyrosetta branch. A sha
+# rather than a branch name, so a moved branch cannot be served from a cached layer.
+ARG PARTIALCRAFT_REV=479bbae6819eb031dbb24eedf0efaf6fe2e405d9
 ARG NUDGEMPNN_REV=main
 ENV PROTEINDJ_TOOL=partialcraft \
     PROTEINDJ_GPU_BACKEND=${GPU_BACKEND}
@@ -101,3 +105,5 @@ RUN ! python -c "import pyrosetta" 2>/dev/null && \
 
 ENV BINDCRAFT_HOME=/opt/BindCraft
 WORKDIR /opt/BindCraft
+
+COPY smoke/ /opt/smoke/

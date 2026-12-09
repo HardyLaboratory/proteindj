@@ -37,6 +37,7 @@ group "default" {
     "fampnn-cuda", "fampnn-rocm",
     "rfd4-cuda", "rfd4-rocm",
     "rfdiffusion-cuda", "rfdiffusion-rocm",
+    "partialcraft-cuda", "partialcraft-rocm",
   ]
 }
 
@@ -63,6 +64,30 @@ target "gpu" {
     ROCM_VERSION     = tool == "dl_binder_design" ? ROCM6_VERSION : ROCM7_VERSION
     TORCH_ROCM_INDEX = tool == "dl_binder_design" ? TORCH_ROCM6_INDEX : TORCH_ROCM7_INDEX
   }
+  tags      = ["${REGISTRY}/proteindj-${tool}:${VERSION}-${backend}"]
+  platforms = ["linux/amd64"]
+  labels = {
+    "org.opencontainers.image.source"  = SOURCE_URL
+    "org.opencontainers.image.version" = VERSION
+  }
+}
+
+# PartialCraft and nudgeMPNN are private, so this image alone needs a token to build. It gets
+# a target of its own to keep that secret off every other build, which would otherwise fail
+# whenever the token is absent. `tool` stays a list because scripts/pull_containers.sh reads
+# the tool names out of this file and would not see a target without one.
+target "partialcraft" {
+  name = "${tool}-${backend}"
+  matrix = {
+    tool    = ["partialcraft"]
+    backend = ["cuda", "rocm"]
+  }
+  dockerfile = "Dockerfile.${tool}.dockerfile"
+  args = {
+    GPU_BACKEND  = backend
+    ROCM_VERSION = ROCM7_VERSION
+  }
+  secret    = ["type=env,id=gh_token,env=PARTIALCRAFT_TOKEN"]
   tags      = ["${REGISTRY}/proteindj-${tool}:${VERSION}-${backend}"]
   platforms = ["linux/amd64"]
   labels = {
