@@ -2,6 +2,7 @@
 """Prepare a PDB target as an RFD4 binder condition spec."""
 import argparse
 import json
+import math
 import re
 from pathlib import Path
 
@@ -32,6 +33,31 @@ def resolve_residue_spec(spec, chain_labels, renumber, description):
                 raise ValueError(f"{description.capitalize()} {original_id}{number} is absent from the target")
             resolved.add((label, numbering[key]))
     return sorted(resolved)
+
+
+def observed_backbone_selections(atoms, flexible_ids):
+    """Constrain only backbone atoms with coordinates in the exported CIF."""
+    backbone = ("N", "CA", "C", "O")
+    flexible = set(flexible_ids)
+    by_residue = {}
+    columns = ("label_asym_id", "label_seq_id", "label_atom_id", "Cartn_x", "Cartn_y", "Cartn_z")
+    for chain, number, name, x, y, z in zip(*(atoms["_atom_site." + col] for col in columns), strict=True):
+        key = (chain, int(number))
+        if name in backbone and key not in flexible:
+            finite = all(math.isfinite(float(value)) for value in (x, y, z))
+            # Alternate locations share a selector. Only include it if all are finite.
+            observed = by_residue.setdefault(key, {})
+            observed[name] = observed.get(name, True) and finite
+
+    selections = []
+    for (chain, number), observed in by_residue.items():
+        names = [name for name in backbone if observed.get(name)]
+        if names:
+            atom_spec = names[0] if len(names) == 1 else "[" + ",".join(names) + "]"
+            selections.append({"select": f"sel('{chain}/*/{number}/{atom_spec}')"})
+    if not selections:
+        raise ValueError("Target has no finite backbone atoms to constrain outside flexible residues")
+    return selections
 
 
 def prepare(input_pdb, length, hotspots, output_dir, flexible_residues=""):
@@ -75,19 +101,12 @@ def prepare(input_pdb, length, hotspots, output_dir, flexible_residues=""):
             "input": "target.cif",
             "contig": ", /0, ".join([length, *target_segments]),
             "conditions": {
-                "C_CRDGRP": {1: [
-                    {"select": f"sel('{label}/*/*/[N,CA,C,O]')"} for label in chain_labels.values()
-                ]},
                 "C_SEQ": {True: [{"select": f"sel('{label}')"} for label in chain_labels.values()]},
             },
         }
     }
-    if flexible_ids:
-        # Condition-spec assignments are applied in declaration order. Removing these atoms
-        # from coordinate group 1 leaves their structure free while C_SEQ keeps their identity.
-        spec["binder"]["conditions"]["C_CRDGRP"][None] = [
-            {"select": f"sel('{label}/*/{number}/[N,CA,C,O]')"} for label, number in flexible_ids
-        ]
+    if len(flexible_ids) < sum(len(numbers) for numbers in renumber.values()):
+        spec["binder"]["conditions"]["C_CRDGRP"] = {1: observed_backbone_selections(atoms, flexible_ids)}
     if hotspot_ids:
         spec["binder"]["conditions"]["C_HOT"] = {
             True: [{"select": f"sel('{label}/*/{number}')"} for label, number in hotspot_ids]

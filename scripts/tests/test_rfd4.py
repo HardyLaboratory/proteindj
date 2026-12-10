@@ -93,14 +93,10 @@ class RFD4ConversionTests(unittest.TestCase):
             conditions = spec["conditions"]
             self.assertEqual(conditions["C_SEQ"]["true"], [{"select": "sel('A')"}, {"select": "sel('B')"}])
             self.assertEqual(conditions["C_CRDGRP"]["1"], [
-                {"select": "sel('A/*/*/[N,CA,C,O]')"}, {"select": "sel('B/*/*/[N,CA,C,O]')"},
+                {"select": f"sel('A/*/{index}/[N,CA,C,O]')"} for index in (1, 3, 4, 5, 6, 7, 8)
             ])
             self.assertEqual(conditions["C_HOT"]["true"], [
                 {"select": "sel('A/*/1')"}, {"select": "sel('A/*/2')"}, {"select": "sel('B/*/1')"},
-            ])
-            self.assertEqual(conditions["C_CRDGRP"]["null"], [
-                {"select": "sel('A/*/2/[N,CA,C,O]')"},
-                *[{"select": f"sel('B/*/{index}/[N,CA,C,O]')"} for index in range(1, 9)],
             ])
 
             target = MMCIFParser(QUIET=True, auth_chains=False).get_structure("target", str(work / "target.cif"))[0]
@@ -142,13 +138,10 @@ class RFD4ConversionTests(unittest.TestCase):
                 "true": [{"select": "sel('A')"}],
             })
             self.assertEqual(
-                conditions["C_CRDGRP"]["null"],
+                conditions["C_CRDGRP"]["1"],
                 [
-                    {"select": "sel('A/*/1/[N,CA,C,O]')"},
-                    {"select": "sel('A/*/2/[N,CA,C,O]')"},
-                    {"select": "sel('A/*/3/[N,CA,C,O]')"},
-                    {"select": "sel('A/*/5/[N,CA,C,O]')"},
-                    {"select": "sel('A/*/40/[N,CA,C,O]')"},
+                    {"select": f"sel('A/*/{index}/[N,CA,C,O]')"}
+                    for index in range(1, 116) if index not in {1, 2, 3, 5, 40}
                 ],
             )
             self.assertEqual(conditions["C_HOT"]["true"], [{"select": "sel('A/*/40')"}])
@@ -158,7 +151,8 @@ class RFD4ConversionTests(unittest.TestCase):
             work = Path(tmp)
             prepare(ROOT / "benchmarkdata/5o45_pd-l1.pdb", "60", "", work, "A")
             conditions = json.loads((work / "binder.json").read_text())["binder"]["conditions"]
-            self.assertEqual(len(conditions["C_CRDGRP"]["null"]), 115)
+            self.assertNotIn("C_CRDGRP", conditions)
+            self.assertEqual(conditions["C_SEQ"]["true"], [{"select": "sel('A')"}])
             self.assertNotIn("C_HOT", conditions)
 
     def test_invalid_flexible_residues_rejected(self):
