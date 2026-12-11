@@ -11,8 +11,10 @@ process PrepPC {
     tuple path("batch_*.json"), path("advanced_settings.json"), val(batch_id)
 
     script:
+    // input_pdb is only resolvable to a real file once staged into the task's work dir at
+    // execution time, so this reads the original file at its pre-staging path instead.
     def resolved = params.design_mode == 'partialcraft_motifscaff'
-        ? PartialCraftEngine.resolveMotifscaffSpec(params.motifscaff_spec.toString(), new File(input_pdb.toString()))
+        ? PartialCraftEngine.resolveMotifscaffSpec(params.motifscaff_spec.toString(), new File(params.input_pdb.toString()))
         : [positions: null, regionLengths: null]
     def pc_params = groovy.json.JsonOutput.toJson([
         starting_pdb           : input_pdb.name,
@@ -187,8 +189,10 @@ process AnalysePC {
     path("partialcraft_metadata.jsonl"), topic: metadata_ch_fold
 
     script:
+    // input_pdb is only resolvable to a real file once staged into the task's work dir at
+    // execution time, so this reads the original file at its pre-staging path instead.
     def positions = params.design_mode == 'partialcraft_motifscaff'
-        ? PartialCraftEngine.resolveMotifscaffSpec(params.motifscaff_spec.toString(), new File(input_pdb.toString())).positions
+        ? PartialCraftEngine.resolveMotifscaffSpec(params.motifscaff_spec.toString(), new File(params.input_pdb.toString())).positions
         : null
     """
     python /scripts/analyse_partialcraft.py \
