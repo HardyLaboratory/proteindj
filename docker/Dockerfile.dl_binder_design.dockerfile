@@ -105,7 +105,7 @@ ENV PROTEINDJ_TOOL=dl_binder_design \
     PYTHONPATH=/dl_binder_design
 
 RUN git clone https://github.com/HardyLaboratory/dl_binder_design.git /dl_binder_design && \
-    git -C /dl_binder_design checkout f159e83 && \
+    git -C /dl_binder_design checkout 8a7f848 && \
     git clone https://github.com/dauparas/ProteinMPNN.git /dl_binder_design/ProteinMPNN
 
 WORKDIR /dl_binder_design
