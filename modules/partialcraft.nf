@@ -11,25 +11,21 @@ process PrepPC {
     tuple path("batch_*.json"), path("advanced_settings.json"), val(batch_id)
 
     script:
+    def resolved = params.design_mode == 'partialcraft_motifscaff'
+        ? PartialCraftEngine.resolveMotifscaffSpec(params.motifscaff_spec.toString(), new File(input_pdb.toString()))
+        : [positions: null, regionLengths: null]
     def pc_params = groovy.json.JsonOutput.toJson([
         starting_pdb           : input_pdb.name,
         advanced_json          : advanced_json.name,
         binder_name            : "batch_${batch_id}".toString(),
         number_of_final_designs: batch_size,
         max_trajectories       : batch_size,
-        binder_chain           : params.pc_binder_chain,
-        chains                 : params.pc_chains,
         design_mode            : PartialCraftEngine.pcDesignMode(params.design_mode),
         design_length          : params.design_length,
         hotspot_residues       : params.hotspot_residues,
-        positions              : params.pc_positions,
-        region_lengths         : params.pc_region_lengths,
-        length_adjustments     : params.pc_length_adjustments,
-        terminal_extensions    : params.pc_terminal_extensions,
-        target_fixed_positions : params.pc_target_fixed_positions,
-        target_crop_pos        : params.pc_target_crop_pos,
-        target_crop_radius     : params.pc_target_crop_radius,
-        mask_rebuilt_region    : params.pc_mask_rebuilt_region,
+        positions              : resolved.positions,
+        region_lengths         : resolved.regionLengths,
+        mask_rebuilt_region    : params.design_mode == 'partialcraft_motifscaff',
         omit_AAs               : params.pc_omit_AAs,
         loss_objective         : params.pc_loss_objective,
     ])
@@ -64,22 +60,11 @@ def get_protein_chains(pdb_file):
 starting_pdb = os.path.basename(P["starting_pdb"])
 binder_name = P["binder_name"]
 
-binder_chain = nf(P["binder_chain"])
-if binder_chain is None:
-    raise ValueError("pc_binder_chain is required: PartialCraft's partial and "
-                     "binder_redesign modes start from an existing binder chain.")
-
-# Target chain is everything that is not the binder
-chains_param = nf(P["chains"])
-if chains_param:
-    chains_list = [c.strip() for c in chains_param.split(',') if c.strip()]
-else:
-    chains_list = [c for c in get_protein_chains(starting_pdb) if c != binder_chain]
-    if not chains_list:
-        raise ValueError("No target chains found in %s besides binder chain %s. "
-                         "Set pc_chains explicitly." % (starting_pdb, binder_chain))
-if binder_chain in chains_list:
-    raise ValueError("pc_binder_chain %s is also listed in pc_chains." % binder_chain)
+# The existing binder is chain A, as in the other ProteinDJ modes; every other protein chain is target
+binder_chain = "A"
+chains_list = [c for c in get_protein_chains(starting_pdb) if c != binder_chain]
+if not chains_list:
+    raise ValueError("No target chains found in %s besides binder chain %s." % (starting_pdb, binder_chain))
 
 hotspots = nf(P["hotspot_residues"])
 hotspots = ",".join(h.strip() for h in hotspots.split(',') if h.strip()) if hotspots else ""
@@ -117,16 +102,9 @@ def json_list(raw, name):
         raise ValueError("%s must be a JSON array, got %r" % (name, raw))
     return parsed
 
-for key in ("region_lengths", "length_adjustments", "terminal_extensions"):
-    value = json_list(P[key], "pc_" + key)
-    if value is not None:
-        settings[key] = value
-
-if nf(P["target_fixed_positions"]):
-    settings["target_fixed_positions"] = nf(P["target_fixed_positions"])
-if nf(P["target_crop_pos"]):
-    settings["target_crop_pos"] = nf(P["target_crop_pos"])
-    settings["target_crop_radius"] = float(P["target_crop_radius"])
+region_lengths = json_list(P["region_lengths"], "region_lengths")
+if region_lengths is not None:
+    settings["region_lengths"] = region_lengths
 
 settings["mask_rebuilt_region"] = bool(P["mask_rebuilt_region"])
 
@@ -209,14 +187,17 @@ process AnalysePC {
     path("partialcraft_metadata.jsonl"), topic: metadata_ch_fold
 
     script:
+    def positions = params.design_mode == 'partialcraft_motifscaff'
+        ? PartialCraftEngine.resolveMotifscaffSpec(params.motifscaff_spec.toString(), new File(input_pdb.toString())).positions
+        : null
     """
     python /scripts/analyse_partialcraft.py \
         --input_dir ./ \
         --output_dir processed \
-        --binder_chain ${params.pc_binder_chain} \
+        --binder_chain A \
         --input_pdb ${input_pdb} \
         --design_mode ${PartialCraftEngine.pcDesignMode(params.design_mode)} \
-        ${params.pc_positions ? "--positions '${params.pc_positions}'" : ''} \
+        ${positions ? "--positions '${positions}'" : ''} \
         ${params.pc_fix_interface_residues ? '--fix_interface_residues' : ''} \
         2>&1 | tee partialcraft_analysis.log
 

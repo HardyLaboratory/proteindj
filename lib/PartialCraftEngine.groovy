@@ -6,82 +6,131 @@ class PartialCraftEngine extends DesignEngine {
 
     // The mode PartialCraft itself is run in, derived from the pipeline's design_mode.
     static String pcDesignMode(Object designMode) {
-        return [partialcraft_partial: 'partial', partialcraft_redesign: 'binder_redesign'][designMode?.toString()]
+        return [partialcraft_motifscaff: 'partial', partialcraft_redesign: 'binder_redesign'][designMode?.toString()]
+    }
+
+    // The existing binder is always chain A, as in the other ProteinDJ modes; every other chain is target.
+    static final String BINDER_CHAIN = 'A'
+
+    // Translate a motifscaff_spec into PartialCraft's `positions` and `region_lengths`.
+    // Keep tokens ('A10-50') name binder-chain residues held fixed; bare insert tokens ('5', '7-10')
+    // set the length of the variable region at that point. PartialCraft keeps fixed segments in input
+    // order, treats every range of `positions` as its own segment (so ranges that touch in the input
+    // leave a region of length 0 that an insert can fill), and has one variable region before, between
+    // and after them. Every residue a keep token leaves out is deleted, so a region with no insert
+    // token is written as 0, not null (which PartialCraft reads as "keep the input length").
+    // Returns [positions: String, regionLengths: List or null]; regionLengths is null when every region
+    // keeps its input length.
+    static Map resolveMotifscaffSpec(String spec, List<Integer> residues) {
+        if (!residues) {
+            throw new IllegalArgumentException("motifscaff_spec: no residues found for chain ${BINDER_CHAIN} in input_pdb. The existing binder must be chain A.")
+        }
+        def position = [:]
+        residues.eachWithIndex { resNum, i -> position[resNum] = i }
+
+        def segments = []   // each: [lo, hi, before] with before the insert token ahead of the segment
+        def pending = null
+        spec.split(',').collect { it.trim() }.each { token ->
+            def keep = (token =~ /^([A-Za-z])(\d+)(?:-(\d+))?$/)
+            if (keep.matches()) {
+                if (keep.group(1) != BINDER_CHAIN) {
+                    throw new IllegalArgumentException("motifscaff_spec token '${token}' names chain ${keep.group(1)}. Keep tokens must name the binder, which is chain ${BINDER_CHAIN}.")
+                }
+                int lo = keep.group(2).toInteger()
+                int hi = (keep.group(3) ?: keep.group(2)).toInteger()
+                if (hi < lo) {
+                    throw new IllegalArgumentException("motifscaff_spec token '${token}' runs backwards.")
+                }
+                [lo, hi].each {
+                    if (!position.containsKey(it)) {
+                        throw new IllegalArgumentException("motifscaff_spec token '${token}': residue ${it} is not in chain ${BINDER_CHAIN} of input_pdb.")
+                    }
+                }
+                def last = segments ? segments[-1] : null
+                if (last && position[lo] <= position[last[1]]) {
+                    throw new IllegalArgumentException("motifscaff_spec token '${token}' does not follow the previous keep token. PartialCraft keeps fixed segments in input order, without overlap.")
+                }
+                segments << [lo, hi, pending]
+                pending = null
+            } else {
+                def insert = (token =~ /^(\d+)(?:-(\d+))?$/)
+                if (!insert.matches()) {
+                    throw new IllegalArgumentException("motifscaff_spec token '${token}' is neither a keep token ('${BINDER_CHAIN}10-50') nor an insert length ('5' or '7-10').")
+                }
+                if (pending != null) {
+                    throw new IllegalArgumentException("motifscaff_spec has two insert tokens in a row ('${pending}', '${token}'). Combine them into one.")
+                }
+                if (insert.group(2) && insert.group(2).toInteger() < insert.group(1).toInteger()) {
+                    throw new IllegalArgumentException("motifscaff_spec insert '${token}' runs backwards.")
+                }
+                pending = insert.group(2) ? token : insert.group(1).toInteger()
+            }
+        }
+        if (!segments) {
+            throw new IllegalArgumentException("motifscaff_spec must keep at least one residue range, e.g. '${BINDER_CHAIN}10-50'.")
+        }
+
+        def entries = segments.collect { it[2] != null ? it[2] : 0 } + [pending != null ? pending : 0]
+        def inputLengths = []
+        def previousEnd = -1
+        segments.each { seg ->
+            inputLengths << position[seg[0]] - previousEnd - 1
+            previousEnd = position[seg[1]]
+        }
+        inputLengths << residues.size() - 1 - previousEnd
+
+        def positions = segments.collect { it[0] == it[1] ? "${it[0]}" : "${it[0]}-${it[1]}" }.join(',')
+        return [positions: positions, regionLengths: entries == inputLengths ? null : entries]
+    }
+
+    static Map resolveMotifscaffSpec(String spec, File pdbFile) {
+        return resolveMotifscaffSpec(spec, Utils.getPdbChainResidueNumbers(pdbFile, BINDER_CHAIN))
     }
 
     void validateParams() {
-        if (!params.pc_binder_chain) {
-            throw new IllegalArgumentException("pc_binder_chain is required for ${params.design_mode}: PartialCraft's partial and binder_redesign modes start from an existing binder chain in input_pdb.")
-        }
-        if (!params.pc_binder_chain.toString().matches(/^[A-Za-z]$/)) {
-            throw new IllegalArgumentException("pc_binder_chain must be a single chain identifier, e.g. 'B'. Got '${params.pc_binder_chain}'.")
-        }
-
-        if (params.pc_chains) {
-            if (!params.pc_chains.toString().matches(/^([A-Za-z]+)(,[A-Za-z]+)*$/)) {
-                throw new IllegalArgumentException("pc_chains must be a comma-separated list of chain identifiers, e.g. 'A,B' or 'A'.")
+        // Checked against the input structure here so the launch fails, not a task already holding a GPU.
+        def pdbFile = params.input_pdb ? new File(params.input_pdb.toString()) : null
+        if (pdbFile?.isFile()) {
+            def chains = Utils.getPdbChainIds(pdbFile)
+            if (!(BINDER_CHAIN in chains)) {
+                throw new IllegalArgumentException("${params.design_mode} needs the existing binder as chain ${BINDER_CHAIN} of input_pdb. Chains found: ${chains.sort().join(', ')}.")
             }
-            def targets = params.pc_chains.toString().split(',').collect { it.trim() }
-            if (params.pc_binder_chain.toString() in targets) {
-                throw new IllegalArgumentException("pc_binder_chain '${params.pc_binder_chain}' is also listed in pc_chains. The binder cannot be a target chain.")
+            if (chains.size() < 2) {
+                throw new IllegalArgumentException("input_pdb has only chain ${BINDER_CHAIN}. ${params.design_mode} needs at least one target chain besides the binder.")
             }
         }
 
         def pcMode = pcDesignMode(params.design_mode)
 
-        if (pcMode == 'partial' && !params.pc_positions) {
-            throw new IllegalArgumentException("pc_positions is required for design_mode 'partialcraft_partial': it names the binder residue ranges held at their input coordinates.")
-        }
-        if (params.pc_positions && !params.pc_positions.toString().matches(/^\s*[A-Za-z]?\d+(-\d+)?(\s*,\s*[A-Za-z]?\d+(-\d+)?)*\s*$/)) {
-            throw new IllegalArgumentException("pc_positions format invalid. Acceptable: '5-20,45-60' or '5-20,45'. Got '${params.pc_positions}'.")
-        }
-
-        // PartialCraft reads these only on the partial-hallucination path and refuses them
-        // elsewhere rather than ignoring them: an ignored key leaves the trajectory on the
-        // defaults, which still completes and writes plausible results for a different
-        // experiment. Caught here so the launch fails, not a task already holding a GPU.
-        if (pcMode != 'partial') {
-            def offenders = ['pc_region_lengths', 'pc_length_adjustments', 'pc_terminal_extensions',
-                             'pc_mask_rebuilt_region', 'pc_target_fixed_positions',
-                             'pc_target_crop_pos'].findAll { params[it] }
-            if (offenders) {
-                throw new IllegalArgumentException("${offenders.join(', ')} ${offenders.size() == 1 ? 'is' : 'are'} read only when design_mode is 'partialcraft_partial', and design_mode is '${params.design_mode}'. Drop them, or switch to -profile partialcraft_partial.")
-            }
+        // PartialCraft has no sequence-only or structure-free counterpart to these, so they would
+        // be silently ignored.
+        def unsupported = ['motifscaff_inpaint_seq', 'flexible_residues'].findAll { params[it] }
+        if (unsupported) {
+            throw new IllegalArgumentException("${unsupported.join(', ')} ${unsupported.size() == 1 ? 'is' : 'are'} not supported by ${params.design_mode}. PartialCraft holds the structure and sequence of the residues motifscaff_spec keeps, and rebuilds the rest.")
         }
 
-        // pc_region_lengths gives each variable region's length outright; the other two give
-        // deltas from the input. The two spellings count the regions differently, so a run
-        // setting both describes two different binders and PartialCraft refuses it.
-        if (params.pc_region_lengths) {
-            def also = ['pc_length_adjustments', 'pc_terminal_extensions'].findAll { params[it] }
-            if (also) {
-                throw new IllegalArgumentException("pc_region_lengths cannot be combined with ${also.join(' or ')}. pc_region_lengths states the length of every variable region, so it replaces both; drop the other.")
+        if (pcMode == 'partial') {
+            if (!params.motifscaff_spec) {
+                throw new IllegalArgumentException("motifscaff_spec is required for design_mode 'partialcraft_motifscaff': its keep tokens name the binder residues held at their input coordinates, e.g. '${BINDER_CHAIN}10-50'.")
             }
-            if (params.pc_region_lengths.toString().replaceAll(/[\[\]\s]/, '').isEmpty()) {
-                throw new IllegalArgumentException("pc_region_lengths must name every variable region pc_positions leaves, e.g. '[\"10-20\", 30]'. Omit it to leave them all unchanged.")
+            if (!params.motifscaff_spec.toString().matches(/^(([A-Za-z]\d+(-\d+)?)|(\d+(-\d+)?))(,(([A-Za-z]\d+(-\d+)?)|(\d+(-\d+)?)))*$/)) {
+                throw new IllegalArgumentException("motifscaff_spec format invalid. Must be an ordered list of chain-A keep tokens ('${BINDER_CHAIN}10-50') and/or bare insert counts ('5' or '7-10'). Got '${params.motifscaff_spec}'.")
             }
-        }
-
-        ['pc_region_lengths', 'pc_length_adjustments', 'pc_terminal_extensions'].each { name ->
-            def value = params[name]
-            if (value && !value.toString().trim().startsWith('[')) {
-                throw new IllegalArgumentException("${name} must be a JSON array, e.g. '[0, 0, 3]'. Got '${value}'.")
+            if (pdbFile?.isFile()) {
+                resolveMotifscaffSpec(params.motifscaff_spec.toString(), pdbFile)
             }
-        }
-
-        if (params.pc_terminal_extensions && params.pc_mask_rebuilt_region) {
-            def ext = params.pc_terminal_extensions.toString()
-            if (ext.replaceAll(/[^0-9]/, '').replaceAll('0', '').isEmpty()) {
-                throw new IllegalArgumentException("pc_mask_rebuilt_region with pc_terminal_extensions '[0, 0]' leaves nothing to rebuild: one array feeds both the template input and the distogram target, so the mask covers the whole rebuilt window.")
+        } else {
+            // PartialCraft reads these only on the partial-hallucination path and refuses them
+            // elsewhere rather than ignoring them: an ignored key leaves the trajectory on the
+            // defaults, which still completes and writes plausible results for a different
+            // experiment. Caught here so the launch fails, not a task already holding a GPU.
+            if (params.motifscaff_spec) {
+                throw new IllegalArgumentException("motifscaff_spec is read only when design_mode is 'partialcraft_motifscaff', and design_mode is '${params.design_mode}'. Drop it, or switch to -profile partialcraft_motifscaff.")
             }
         }
 
         if (params.pc_loss_objective && !(params.pc_loss_objective in ['iptm', 'ipsae', 'actifptm'])) {
             throw new IllegalArgumentException("pc_loss_objective must be 'iptm', 'ipsae' or 'actifptm'. Got '${params.pc_loss_objective}'.")
-        }
-
-        if (params.pc_target_crop_pos && !params.pc_target_crop_pos.toString().matches(Utils.RESIDUE_SPEC_REGEX)) {
-            throw new IllegalArgumentException("pc_target_crop_pos format invalid. Acceptable: 'A56' or 'A50-60'.")
         }
 
         def hotspot = params.hotspot_residues
@@ -96,22 +145,9 @@ class PartialCraftEngine extends DesignEngine {
 
     List<String> startupMessages() {
         def messages = ["Using PartialCraft in '${pcDesignMode(params.design_mode)}' mode with the following design parameters:"]
-        messages << "* Existing binder chain = ${params.pc_binder_chain}"
-        messages << "* Target chains = ${params.pc_chains ?: 'auto-detected from input_pdb'}"
-        if (params.pc_positions) {
-            messages << "* Fixed binder positions = ${params.pc_positions}"
-        }
-        if (params.pc_region_lengths) {
-            messages << "* Region lengths = ${params.pc_region_lengths}"
-        }
-        if (params.pc_terminal_extensions) {
-            messages << "* Terminal extensions = ${params.pc_terminal_extensions}"
-        }
-        if (params.pc_length_adjustments) {
-            messages << "* Length adjustments = ${params.pc_length_adjustments}"
-        }
-        if (params.pc_mask_rebuilt_region) {
-            messages << "* Rebuilt region masked, so the design is not templated on the input"
+        messages << "* Existing binder chain = ${BINDER_CHAIN}, target chains = every other protein chain in input_pdb"
+        if (params.motifscaff_spec) {
+            messages << "* Motif scaffold spec = ${params.motifscaff_spec}"
         }
         if (params.hotspot_residues) {
             messages << "* Target hotspots = ${params.hotspot_residues}"
@@ -119,8 +155,9 @@ class PartialCraftEngine extends DesignEngine {
         if (params.pc_loss_objective) {
             messages << "* Interface objective driven = ${params.pc_loss_objective}"
         }
-        if (params.pc_fix_interface_residues) {
-            messages << "* Motif held through downstream sequence design"
+        def held = (pcDesignMode(params.design_mode) == 'partial' ? ['motif'] : []) + (params.pc_fix_interface_residues ? ['interface residues'] : [])
+        if (held) {
+            messages << "* Held through downstream sequence design: ${held.join(' and ')}"
         }
         return messages
     }
@@ -133,7 +170,9 @@ class PartialCraftEngine extends DesignEngine {
         return inputs
     }
 
+    // PartialCraft's own settings for each mode (from its settings_advanced/partial/): partial hallucination
+    // holds the motif sequence and starts from the input sequence, redesign runs the greedy protocol.
     String advancedSettingsRelativePath() {
-        return 'default_4stage_multimer.json'
+        return pcDesignMode(params.design_mode) == 'partial' ? 'partial_design_4stage_noMPNN.json' : 'partial_binder_design.json'
     }
 }

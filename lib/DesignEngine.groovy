@@ -35,7 +35,7 @@ abstract class DesignEngine {
         if (params.design_mode in ['boltzgen_denovo', 'boltzgen_motifscaff']) {
             return new BoltzGenEngine(params, isBinderMode)
         }
-        if (params.design_mode in ['partialcraft_partial', 'partialcraft_redesign']) {
+        if (params.design_mode in ['partialcraft_motifscaff', 'partialcraft_redesign']) {
             return new PartialCraftEngine(params, isBinderMode)
         }
         if (params.design_mode == 'rfd4_denovo') {
