@@ -205,7 +205,10 @@
                     "description": "Directory containing the RFD4-Proteina config.json and model.safetensors files, populated by scripts/download_models.sh."
                 },
                 "rfd4_triton_cache": {
-                    "type": ["string", "null"],
+                    "type": [
+                        "string",
+                        "null"
+                    ],
                     "format": "directory-path",
                     "description": "Persistent cache shared by RFD4 tasks for cuEquivariance tuning data and compiled Triton kernels. Defaults to $HOME/.cache/proteindj/rfd4. Set to null to store the cache in each task's work directory."
                 },
@@ -268,6 +271,89 @@
                     "hidden": true,
                     "format": "file-path",
                     "pattern": "\\.json$"
+                }
+            }
+        },
+        "partialcraft_advanced_parameters": {
+            "title": "PartialCraft advanced parameters",
+            "description": "Parameters for the PartialCraft fold-design modes.",
+            "type": "object",
+            "properties": {
+                "pc_design_mode": {
+                    "type": "string",
+                    "default": "partial",
+                    "enum": [
+                        "partial",
+                        "binder_redesign"
+                    ],
+                    "description": "PartialCraft design mode: 'partial' holds named binder residues and rebuilds the rest, 'binder_redesign' keeps the fold and replaces the sequence."
+                },
+                "pc_binder_chain": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z]$",
+                    "description": "Chain in input_pdb that is the existing binder. Required."
+                },
+                "pc_chains": {
+                    "type": "string",
+                    "pattern": "^([A-Za-z]+)(,[A-Za-z]+)*$",
+                    "description": "Target chains. Defaults to every protein chain in input_pdb except pc_binder_chain."
+                },
+                "pc_positions": {
+                    "type": "string",
+                    "description": "Binder residue ranges held fixed, in the input PDB numbering, e.g. '5-20,45-60'. Required for 'partial'."
+                },
+                "pc_region_lengths": {
+                    "type": "string",
+                    "description": "Length of each variable region, N to C, as a JSON array of integers, \"min-max\" range strings, or null to keep a region unchanged. Replaces pc_length_adjustments and cannot be combined with it or pc_terminal_extensions. Partial mode only."
+                },
+                "pc_length_adjustments": {
+                    "type": "string",
+                    "description": "Residues to add or remove per variable region, as a JSON array. Superseded by pc_region_lengths. Partial mode only."
+                },
+                "pc_terminal_extensions": {
+                    "type": "string",
+                    "description": "Residues added beyond the first and last fixed segment, as a JSON array of [N_terminal, C_terminal]. Partial mode only."
+                },
+                "pc_mask_rebuilt_region": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Drop the input coordinates over the rebuilt positions so the design is not templated on what was there. Partial mode only."
+                },
+                "pc_target_fixed_positions": {
+                    "type": "string",
+                    "description": "Target positions held fixed. Partial mode only."
+                },
+                "pc_target_crop_pos": {
+                    "type": "string",
+                    "description": "Centre of a target crop; distal target residues are removed from the model. Partial mode only."
+                },
+                "pc_target_crop_radius": {
+                    "type": "number",
+                    "default": 20.0,
+                    "description": "Radius in Angstrom of the target crop around pc_target_crop_pos."
+                },
+                "pc_loss_objective": {
+                    "type": "string",
+                    "enum": [
+                        "iptm",
+                        "ipsae",
+                        "actifptm"
+                    ],
+                    "description": "Interface objective the trajectory is driven on. All three are recorded whichever one is driven."
+                },
+                "pc_omit_AAs": {
+                    "type": "string",
+                    "default": "C",
+                    "description": "Amino acids to avoid during design."
+                },
+                "pc_fix_interface_residues": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Hold the fixed segments through downstream sequence design."
+                },
+                "pc_advanced_json": {
+                    "type": "string",
+                    "description": "Override the advanced settings JSON handed to PartialCraft."
                 }
             }
         },
@@ -339,7 +425,7 @@
                 "mpnn_checkpoint_model": {
                     "type": "string",
                     "default": "v_48_020",
-                    "description": "Checkpoint model to use for ProteinMPNN. Indicates noise level used during training for backbone atoms.  Choose from 'v_48_002','v_48_010,'v_48_020','v_48_030'. (default = 'v_48_020', noised with 0.20Å Gaussian noise)",
+                    "description": "Checkpoint model to use for ProteinMPNN. Indicates noise level used during training for backbone atoms.  Choose from 'v_48_002','v_48_010,'v_48_020','v_48_030'. (default = 'v_48_020', noised with 0.20\u00c5 Gaussian noise)",
                     "enum": [
                         "v_48_002",
                         "v_48_010",
@@ -373,7 +459,7 @@
                 "mpnn_relax_convergence_rmsd": {
                     "type": "number",
                     "default": 0.2,
-                    "description": "Design is considered converged if the C-alpha RMSD (Å) between cycles is <= this threshold.",
+                    "description": "Design is considered converged if the C-alpha RMSD (\u00c5) between cycles is <= this threshold.",
                     "hidden": true
                 },
                 "mpnn_relax_convergence_score": {
@@ -552,21 +638,21 @@
                 },
                 "fold_min_ss": {
                     "type": "integer",
-                    "description": "Minimum number of secondary structure elements (α-helices + β-strands). e.g. 3"
+                    "description": "Minimum number of secondary structure elements (\u03b1-helices + \u03b2-strands). e.g. 3"
                 },
                 "fold_max_ss": {
                     "type": "integer",
-                    "description": "Maximum number of secondary structure elements (α-helices + β-strands). e.g. 8",
+                    "description": "Maximum number of secondary structure elements (\u03b1-helices + \u03b2-strands). e.g. 8",
                     "hidden": true
                 },
                 "fold_min_rog": {
                     "type": "number",
-                    "description": "Minimum radius of gyration (Å). e.g. 10",
+                    "description": "Minimum radius of gyration (\u00c5). e.g. 10",
                     "hidden": true
                 },
                 "fold_max_rog": {
                     "type": "number",
-                    "description": "Maximum radius of gyration (Å). e.g. 20",
+                    "description": "Maximum radius of gyration (\u00c5). e.g. 20",
                     "hidden": true
                 },
                 "mpnn_max_score": {
@@ -770,27 +856,27 @@
                 },
                 "pr_min_total_ss": {
                     "type": "integer",
-                    "description": "Minimum total secondary structure elements (α-helices + β-strands) in predicted structure",
+                    "description": "Minimum total secondary structure elements (\u03b1-helices + \u03b2-strands) in predicted structure",
                     "hidden": true
                 },
                 "pr_max_total_ss": {
                     "type": "integer",
-                    "description": "Maximum total secondary structure elements (α-helices + β-strands) in predicted structure",
+                    "description": "Maximum total secondary structure elements (\u03b1-helices + \u03b2-strands) in predicted structure",
                     "hidden": true
                 },
                 "pr_min_rog": {
                     "type": "number",
-                    "description": "Minimum radius of gyration (Å) of predicted structure",
+                    "description": "Minimum radius of gyration (\u00c5) of predicted structure",
                     "hidden": true
                 },
                 "pr_max_rog": {
                     "type": "number",
-                    "description": "Maximum radius of gyration (Å) of predicted structure",
+                    "description": "Maximum radius of gyration (\u00c5) of predicted structure",
                     "hidden": true
                 },
                 "pr_min_intface_bsa": {
                     "type": "number",
-                    "description": "Minimum buried surface area (Å²) at the binding interface",
+                    "description": "Minimum buried surface area (\u00c5\u00b2) at the binding interface",
                     "hidden": true
                 },
                 "pr_min_intface_shpcomp": {
@@ -835,12 +921,12 @@
                 },
                 "seq_min_ext_coef": {
                     "type": "number",
-                    "description": "Minimum extinction coefficient at 280nm (M⁻¹cm⁻¹)",
+                    "description": "Minimum extinction coefficient at 280nm (M\u207b\u00b9cm\u207b\u00b9)",
                     "hidden": true
                 },
                 "seq_max_ext_coef": {
                     "type": "number",
-                    "description": "Maximum extinction coefficient at 280nm (M⁻¹cm⁻¹)",
+                    "description": "Maximum extinction coefficient at 280nm (M\u207b\u00b9cm\u207b\u00b9)",
                     "hidden": true
                 },
                 "seq_min_pi": {
@@ -945,6 +1031,9 @@
         },
         {
             "$ref": "#/definitions/bindcraft_advanced_parameters"
+        },
+        {
+            "$ref": "#/definitions/partialcraft_advanced_parameters"
         },
         {
             "$ref": "#/definitions/rfdiffusion_advanced_parameters"

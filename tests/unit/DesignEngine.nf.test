@@ -856,4 +856,89 @@ nextflow_function {
             assert cmd.contains("contigmap.inpaint_str=[B90-95]")
         }
     }
+
+    test("PartialCraftEngine.validateParams rejects a partial-only parameter on binder_redesign") {
+        when {
+            function {
+                """
+                input[0] = "[A1-88/0]"
+                """
+            }
+        }
+        then {
+            assert function.success
+            def threw = false
+            try {
+                new PartialCraftEngine([design_mode: "partialcraft_redesign", pc_design_mode: "binder_redesign", pc_binder_chain: "B", pc_target_crop_pos: "A50-60"], true).validateParams()
+            } catch (IllegalArgumentException e) {
+                threw = true
+            }
+            assert threw
+        }
+    }
+
+    test("PartialCraftEngine.validateParams accepts the same parameter on partial") {
+        when {
+            function {
+                """
+                input[0] = "[A1-88/0]"
+                """
+            }
+        }
+        then {
+            assert function.success
+            def params = [design_mode: "partialcraft_partial", pc_design_mode: "partial", pc_binder_chain: "B", pc_positions: "5-20,45-60", pc_target_crop_pos: "A50-60"]
+            new PartialCraftEngine(params, true).validateParams()
+        }
+    }
+
+    test("PartialCraftEngine.validateParams rejects pc_region_lengths combined with pc_length_adjustments") {
+        when {
+            function {
+                """
+                input[0] = "[A1-88/0]"
+                """
+            }
+        }
+        then {
+            assert function.success
+            def threw = false
+            try {
+                new PartialCraftEngine([design_mode: "partialcraft_partial", pc_design_mode: "partial", pc_binder_chain: "B", pc_positions: "5-20,45-60", pc_region_lengths: "[10, 20]", pc_length_adjustments: "[0, 3]"], true).validateParams()
+            } catch (IllegalArgumentException e) {
+                threw = true
+            }
+            assert threw
+        }
+    }
+
+    test("PartialCraftEngine.validateParams accepts pc_region_lengths on its own") {
+        when {
+            function {
+                """
+                input[0] = "[A1-88/0]"
+                """
+            }
+        }
+        then {
+            assert function.success
+            def params = [design_mode: "partialcraft_partial", pc_design_mode: "partial", pc_binder_chain: "B", pc_positions: "5-20,45-60", pc_region_lengths: "[\"10-20\", 30]"]
+            new PartialCraftEngine(params, true).validateParams()
+        }
+    }
+
+    test("PartialCraftEngine.validateParams accepts binder_redesign with no partial-only parameter set") {
+        when {
+            function {
+                """
+                input[0] = "[A1-88/0]"
+                """
+            }
+        }
+        then {
+            assert function.success
+            def params = [design_mode: "partialcraft_redesign", pc_design_mode: "binder_redesign", pc_binder_chain: "B", pc_mask_rebuilt_region: false]
+            new PartialCraftEngine(params, true).validateParams()
+        }
+    }
 }
