@@ -13,12 +13,14 @@ Differs from analyse_bindcraft.py in two ways that PartialCraft forces:
   src/analysis/structure_analyzer.py), so B is the fallback. The binder chain id
   in the input PDB does not carry over to the output and is not used here.
 - The motif mask is built by matching backbone coordinates, not sequence. A
-  segment named in `positions` keeps its input backbone but is free to change
-  sequence, and its numbering moves when length_adjustments or
-  terminal_extensions resize the binder, so neither the input sequence nor the
-  input residue numbers locate it in the output. The input is superposed on the
-  design through the target, which both share, and each segment is then found by
-  the binder window whose CA coordinates match.
+  segment named in `positions` keeps its input backbone, and its numbering moves
+  when region_lengths resize the binder, so the input residue numbers do not
+  locate it in the output. The input is superposed on the design through the
+  target, which both share, and each segment is then found by the binder window
+  whose CA coordinates match.
+- Motifs are always held through downstream sequence design. The designed
+  interface residues are held too when --fix_interface_residues is set, in
+  either design mode.
 """
 
 import argparse
@@ -231,14 +233,40 @@ def identify_binder(design_pdb, csv_sequence, fallback_chain):
                      f"chains present: {sorted(seqs)}")
 
 
-def build_inpaint_seq(binder_len, target_len, motif_spans, fix_motif):
+def build_inpaint_seq(binder_len, target_len, motif_spans, interface_idx=()):
     """False where sequence design may act, True where it must not."""
     mask = [False] * binder_len + [True] * target_len
-    if fix_motif:
-        for start, end in motif_spans:
-            for i in range(start, min(end, binder_len)):
-                mask[i] = True
+    for start, end in motif_spans:
+        for i in range(start, min(end, binder_len)):
+            mask[i] = True
+    for i in interface_idx:
+        if 0 <= i < binder_len:
+            mask[i] = True
     return mask
+
+
+def interface_indices(design_pdb, binder_id, interface_residues):
+    """0-indexed binder positions named by the CSV's InterfaceResidues ('B12,B15').
+
+    Read against the design PDB's own numbering for the binder chain, so it holds
+    whatever the trajectory numbered the binder from.
+    """
+    if not interface_residues:
+        return []
+    model = next(iter(PDBParser(QUIET=True).get_structure("design", design_pdb)))
+    position = {r.id[1]: i for i, r in enumerate(
+        r for r in model[binder_id] if r.id[0] == STANDARD)}
+    indices = set()
+    for token in str(interface_residues).split(","):
+        match = re.match(r"^\s*([A-Za-z])(-?\d+)\s*$", token)
+        if not match or match.group(1) != binder_id:
+            continue
+        resseq = int(match.group(2))
+        if resseq in position:
+            indices.add(position[resseq])
+        else:
+            print(f"  warning: interface residue {token.strip()} not in the design binder")
+    return sorted(indices)
 
 
 def num(value, cast=float):
@@ -281,7 +309,7 @@ MONITORS = (
 OUTPUT_BINDER_CHAIN = "B"
 
 
-def metadata_for(row, fold_id, binder_len, target_len, motif_spans, fix_motif,
+def metadata_for(row, fold_id, binder_len, target_len, motif_spans, interface_idx,
                  design_mode):
     csv_length = num(row.get("Length"), int)
     if csv_length is not None and csv_length != binder_len:
@@ -303,7 +331,7 @@ def metadata_for(row, fold_id, binder_len, target_len, motif_spans, fix_motif,
         "pc_motif_segments": len(motif_spans),
         "pc_motif_residues": sum(e - s for s, e in motif_spans),
         "pc_inpaint_seq": build_inpaint_seq(binder_len, target_len, motif_spans,
-                                           fix_motif),
+                                           interface_idx),
     }
     for key in MONITORS:
         meta["pc_" + key.lower()] = num(row.get(key))
@@ -339,7 +367,8 @@ def main():
     ap.add_argument("--design_mode", default=None,
                     help="the PartialCraft design mode this batch was run in")
     ap.add_argument("--fix_interface_residues", action="store_true",
-                    help="hold the motif through downstream sequence design")
+                    help="also hold the designed interface residues through downstream "
+                         "sequence design; the motif is always held")
     args = ap.parse_args()
 
     input_dir = Path(args.input_dir)
@@ -377,8 +406,12 @@ def main():
                 spans = locate_segments(out_pdb, "A", input_target,
                                         segments) if segments else []
 
+                interface_idx = interface_indices(
+                    design_pdb, binder_id, row.get("InterfaceResidues")
+                ) if args.fix_interface_residues else []
+
                 meta = metadata_for(row, fold_id, binder_len, target_len, spans,
-                                    args.fix_interface_residues, args.design_mode)
+                                    interface_idx, args.design_mode)
                 meta["pc_binder_chain_in"] = binder_id
                 meta["pc_binder_chain_uncertain"] = uncertain
                 with open(output_dir / f"fold_{fold_id}.json", "w") as fh:

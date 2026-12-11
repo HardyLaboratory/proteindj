@@ -58,7 +58,7 @@ workflow {
 
     def outputDirectory = params.out_dir
 
-    VALID_MODES = ['bindcraft_denovo', 'boltzgen_denovo', 'boltzgen_motifscaff', 'partialcraft_partial', 'partialcraft_redesign', 'rfd4_denovo', 'rfd_denovo', 'rfd_foldcond', 'rfd_motifscaff', 'rfd_partialdiff']
+    VALID_MODES = ['bindcraft_denovo', 'boltzgen_denovo', 'boltzgen_motifscaff', 'partialcraft_motifscaff', 'partialcraft_redesign', 'rfd4_denovo', 'rfd_denovo', 'rfd_foldcond', 'rfd_motifscaff', 'rfd_partialdiff']
     if (!(params.design_mode in VALID_MODES)) {
         throw new IllegalArgumentException("Invalid design mode: ${params.design_mode}. Must be one of: ${VALID_MODES.join(', ')}")
     }
@@ -74,7 +74,7 @@ workflow {
     // Auto-detect monomer vs binder behavior for RFdiffusion/BoltzGen modes (computed once, used throughout)
     def running_fold_design = !params.skip_fold && !params.skip_fold_seq && !params.skip_fold_seq_pred
     def is_binder_mode
-    if (params.design_mode in ['bindcraft_denovo', 'partialcraft_partial', 'partialcraft_redesign', 'rfd4_denovo']) {
+    if (params.design_mode in ['bindcraft_denovo', 'partialcraft_motifscaff', 'partialcraft_redesign', 'rfd4_denovo']) {
         is_binder_mode = true
     } else if (running_fold_design) {
         // Fold design will run this invocation - detect from RFdiffusion/BoltzGen input parameters
@@ -198,7 +198,7 @@ workflow {
         engine.validateParams()
         engine.startupMessages().each { log.info(it) }
 
-        if (params.design_mode in ["partialcraft_partial", "partialcraft_redesign"]){
+        if (params.design_mode in ["partialcraft_motifscaff", "partialcraft_redesign"]){
             // Use PartialCraft for fold design, starting from an existing binder
 
             def pc_advanced_json

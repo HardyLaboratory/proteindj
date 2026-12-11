@@ -54,7 +54,7 @@
           "pattern": ".*\\.pdb$",
           "format": "file-path",
           "description": "Path to an input PDB file. e.g. 'target.pdb'",
-          "default": "${projectDir}/benchmarkdata/5o45_pd-l1.pdb"
+          "default": "${projectDir}/lib/examplebinder.pdb"
         },
         "hotspot_residues": {
           "type": "string",
@@ -149,35 +149,6 @@
       "description": "Parameters for the PartialCraft fold-design modes.",
       "type": "object",
       "properties": {
-        "pc_design_mode": {
-          "type": "string",
-          "default": "binder_redesign",
-          "enum": [
-            "partial",
-            "binder_redesign"
-          ],
-          "description": "PartialCraft design mode: 'partial' holds named binder residues and rebuilds the rest, 'binder_redesign' keeps the fold and replaces the sequence."
-        },
-        "pc_binder_chain": {
-          "type": "string",
-          "pattern": "^[A-Za-z]$",
-          "description": "Chain in input_pdb that is the existing binder. Required.",
-          "default": "B"
-        },
-        "pc_chains": {
-          "type": "string",
-          "pattern": "^([A-Za-z]+)(,[A-Za-z]+)*$",
-          "description": "Target chains. Defaults to every protein chain in input_pdb except pc_binder_chain."
-        },
-        "pc_positions": {
-          "type": "string",
-          "description": "Binder residue ranges held fixed, in the input PDB numbering, e.g. '5-20,45-60'. Required for 'partial'."
-        },
-        "pc_target_crop_radius": {
-          "type": "number",
-          "default": 20.0,
-          "description": "Radius in Angstrom of the target crop around pc_target_crop_pos."
-        },
         "pc_loss_objective": {
           "type": "string",
           "enum": [
@@ -185,7 +156,7 @@
             "ipsae",
             "actifptm"
           ],
-          "description": "Interface objective the trajectory is driven on. All three are recorded whichever one is driven."
+          "description": "Interface objective the trajectory is driven on. If null, iptm is used, as in BindCraft. All three are recorded whichever one is driven."
         },
         "pc_omit_AAs": {
           "type": "string",
@@ -194,17 +165,14 @@
         },
         "pc_fix_interface_residues": {
           "type": "boolean",
-          "default": false,
-          "description": "Hold the fixed segments through downstream sequence design."
+          "default": true,
+          "description": "Hold the interface residues PartialCraft designed through downstream sequence design, in addition to the motif, which is always held."
         },
         "pc_advanced_json": {
           "type": "string",
-          "description": "Override the advanced settings JSON handed to PartialCraft."
+          "description": "Override the advanced settings JSON handed to PartialCraft. If null, partialcraft_motifscaff uses partial_design_4stage_noMPNN.json and partialcraft_redesign uses partial_binder_design.json from lib/bindcraft/settings_advanced."
         }
-      },
-      "required": [
-        "pc_binder_chain"
-      ]
+      }
     },
     "proteinmpnn_openmmrelax_parameters": {
       "title": "ProteinMPNN-OpenMMRelax Parameters",
