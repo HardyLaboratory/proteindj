@@ -19,7 +19,7 @@ process PrepPC {
         max_trajectories       : batch_size,
         binder_chain           : params.pc_binder_chain,
         chains                 : params.pc_chains,
-        design_mode            : params.pc_design_mode,
+        design_mode            : PartialCraftEngine.pcDesignMode(params.design_mode),
         design_length          : params.design_length,
         hotspot_residues       : params.hotspot_residues,
         positions              : params.pc_positions,
@@ -215,7 +215,7 @@ process AnalysePC {
         --output_dir processed \
         --binder_chain ${params.pc_binder_chain} \
         --input_pdb ${input_pdb} \
-        --design_mode ${params.pc_design_mode} \
+        --design_mode ${PartialCraftEngine.pcDesignMode(params.design_mode)} \
         ${params.pc_positions ? "--positions '${params.pc_positions}'" : ''} \
         ${params.pc_fix_interface_residues ? '--fix_interface_residues' : ''} \
         2>&1 | tee partialcraft_analysis.log

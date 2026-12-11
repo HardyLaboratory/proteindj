@@ -279,15 +279,6 @@
             "description": "Parameters for the PartialCraft fold-design modes.",
             "type": "object",
             "properties": {
-                "pc_design_mode": {
-                    "type": "string",
-                    "default": "partial",
-                    "enum": [
-                        "partial",
-                        "binder_redesign"
-                    ],
-                    "description": "PartialCraft design mode: 'partial' holds named binder residues and rebuilds the rest, 'binder_redesign' keeps the fold and replaces the sequence."
-                },
                 "pc_binder_chain": {
                     "type": "string",
                     "pattern": "^[A-Za-z]$",
@@ -330,7 +321,7 @@
                 "pc_target_crop_radius": {
                     "type": "number",
                     "default": 20.0,
-                    "description": "Radius in Angstrom of the target crop around pc_target_crop_pos."
+                    "description": "Radius in Angstrom of the target crop around pc_target_crop_pos. Partial mode only."
                 },
                 "pc_loss_objective": {
                     "type": "string",

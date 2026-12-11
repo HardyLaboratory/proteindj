@@ -869,7 +869,7 @@ nextflow_function {
             assert function.success
             def threw = false
             try {
-                new PartialCraftEngine([design_mode: "partialcraft_redesign", pc_design_mode: "binder_redesign", pc_binder_chain: "B", pc_target_crop_pos: "A50-60"], true).validateParams()
+                new PartialCraftEngine([design_mode: "partialcraft_redesign", pc_binder_chain: "B", pc_target_crop_pos: "A50-60"], true).validateParams()
             } catch (IllegalArgumentException e) {
                 threw = true
             }
@@ -887,7 +887,7 @@ nextflow_function {
         }
         then {
             assert function.success
-            def params = [design_mode: "partialcraft_partial", pc_design_mode: "partial", pc_binder_chain: "B", pc_positions: "5-20,45-60", pc_target_crop_pos: "A50-60"]
+            def params = [design_mode: "partialcraft_partial", pc_binder_chain: "B", pc_positions: "5-20,45-60", pc_target_crop_pos: "A50-60"]
             new PartialCraftEngine(params, true).validateParams()
         }
     }
@@ -904,7 +904,7 @@ nextflow_function {
             assert function.success
             def threw = false
             try {
-                new PartialCraftEngine([design_mode: "partialcraft_partial", pc_design_mode: "partial", pc_binder_chain: "B", pc_positions: "5-20,45-60", pc_region_lengths: "[10, 20]", pc_length_adjustments: "[0, 3]"], true).validateParams()
+                new PartialCraftEngine([design_mode: "partialcraft_partial", pc_binder_chain: "B", pc_positions: "5-20,45-60", pc_region_lengths: "[10, 20]", pc_length_adjustments: "[0, 3]"], true).validateParams()
             } catch (IllegalArgumentException e) {
                 threw = true
             }
@@ -922,7 +922,7 @@ nextflow_function {
         }
         then {
             assert function.success
-            def params = [design_mode: "partialcraft_partial", pc_design_mode: "partial", pc_binder_chain: "B", pc_positions: "5-20,45-60", pc_region_lengths: "[\"10-20\", 30]"]
+            def params = [design_mode: "partialcraft_partial", pc_binder_chain: "B", pc_positions: "5-20,45-60", pc_region_lengths: "[\"10-20\", 30]"]
             new PartialCraftEngine(params, true).validateParams()
         }
     }
@@ -937,7 +937,7 @@ nextflow_function {
         }
         then {
             assert function.success
-            def params = [design_mode: "partialcraft_redesign", pc_design_mode: "binder_redesign", pc_binder_chain: "B", pc_mask_rebuilt_region: false]
+            def params = [design_mode: "partialcraft_redesign", pc_binder_chain: "B", pc_mask_rebuilt_region: false]
             new PartialCraftEngine(params, true).validateParams()
         }
     }

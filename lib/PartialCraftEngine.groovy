@@ -4,6 +4,11 @@ class PartialCraftEngine extends DesignEngine {
         super(params, isBinderMode)
     }
 
+    // The mode PartialCraft itself is run in, derived from the pipeline's design_mode.
+    static String pcDesignMode(Object designMode) {
+        return [partialcraft_partial: 'partial', partialcraft_redesign: 'binder_redesign'][designMode?.toString()]
+    }
+
     void validateParams() {
         if (!params.pc_binder_chain) {
             throw new IllegalArgumentException("pc_binder_chain is required for ${params.design_mode}: PartialCraft's partial and binder_redesign modes start from an existing binder chain in input_pdb.")
@@ -22,18 +27,10 @@ class PartialCraftEngine extends DesignEngine {
             }
         }
 
-        if (!(params.pc_design_mode in ['partial', 'binder_redesign'])) {
-            throw new IllegalArgumentException("pc_design_mode must be 'partial' or 'binder_redesign'. Got '${params.pc_design_mode}'. De novo design is the bindcraft_denovo mode.")
-        }
+        def pcMode = pcDesignMode(params.design_mode)
 
-        def expected = ['partialcraft_partial': 'partial',
-                        'partialcraft_redesign': 'binder_redesign'][params.design_mode]
-        if (expected && params.pc_design_mode != expected) {
-            throw new IllegalArgumentException("design_mode '${params.design_mode}' requires pc_design_mode '${expected}', got '${params.pc_design_mode}'. Use -profile ${params.design_mode}.")
-        }
-
-        if (params.pc_design_mode == 'partial' && !params.pc_positions) {
-            throw new IllegalArgumentException("pc_positions is required for pc_design_mode 'partial': it names the binder residue ranges held at their input coordinates.")
+        if (pcMode == 'partial' && !params.pc_positions) {
+            throw new IllegalArgumentException("pc_positions is required for design_mode 'partialcraft_partial': it names the binder residue ranges held at their input coordinates.")
         }
         if (params.pc_positions && !params.pc_positions.toString().matches(/^\s*[A-Za-z]?\d+(-\d+)?(\s*,\s*[A-Za-z]?\d+(-\d+)?)*\s*$/)) {
             throw new IllegalArgumentException("pc_positions format invalid. Acceptable: '5-20,45-60' or '5-20,45'. Got '${params.pc_positions}'.")
@@ -43,12 +40,12 @@ class PartialCraftEngine extends DesignEngine {
         // elsewhere rather than ignoring them: an ignored key leaves the trajectory on the
         // defaults, which still completes and writes plausible results for a different
         // experiment. Caught here so the launch fails, not a task already holding a GPU.
-        if (params.pc_design_mode != 'partial') {
+        if (pcMode != 'partial') {
             def offenders = ['pc_region_lengths', 'pc_length_adjustments', 'pc_terminal_extensions',
                              'pc_mask_rebuilt_region', 'pc_target_fixed_positions',
                              'pc_target_crop_pos'].findAll { params[it] }
             if (offenders) {
-                throw new IllegalArgumentException("${offenders.join(', ')} ${offenders.size() == 1 ? 'is' : 'are'} read only when pc_design_mode is 'partial', and pc_design_mode is '${params.pc_design_mode}'. Drop them, or switch to 'partial'.")
+                throw new IllegalArgumentException("${offenders.join(', ')} ${offenders.size() == 1 ? 'is' : 'are'} read only when design_mode is 'partialcraft_partial', and design_mode is '${params.design_mode}'. Drop them, or switch to -profile partialcraft_partial.")
             }
         }
 
@@ -98,7 +95,7 @@ class PartialCraftEngine extends DesignEngine {
     }
 
     List<String> startupMessages() {
-        def messages = ["Using PartialCraft in '${params.pc_design_mode}' mode with the following design parameters:"]
+        def messages = ["Using PartialCraft in '${pcDesignMode(params.design_mode)}' mode with the following design parameters:"]
         messages << "* Existing binder chain = ${params.pc_binder_chain}"
         messages << "* Target chains = ${params.pc_chains ?: 'auto-detected from input_pdb'}"
         if (params.pc_positions) {
