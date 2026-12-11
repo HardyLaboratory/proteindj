@@ -13,10 +13,9 @@
 # --no-pyrosetta, which uses FreeBindCraft's OpenMM/FreeSASA/sc/FASPR substitutes; the
 # four binaries are vendored in PartialCraft's functions/.
 #
-# Built through bake, like every other image. The token reaches the build as a secret, so it
-# never lands in a layer, and it needs read access to PartialCraft and NudgeMPNN:
+# Built through bake, like every other image:
 #
-#   cd docker && PARTIALCRAFT_TOKEN="$(gh auth token)" docker buildx bake partialcraft-cuda
+#   cd docker && docker buildx bake partialcraft-cuda
 ARG GPU_BACKEND=cuda
 ARG ROCM_VERSION=7.0.2
 
@@ -76,22 +75,17 @@ ENV PROTEINDJ_TOOL=partialcraft \
 
 RUN pip install --no-deps git+https://github.com/sokrypton/ColabDesign.git@e31a56fe1d9b4de25c8697f3a28b75892941cc72
 
-# Both repositories are private. The token is a build secret, never a layer, and
 # nudgeMPNN is installed from a clone rather than a URL because pip writes the URL it was
 # given into dist-info/direct_url.json.
-RUN --mount=type=secret,id=gh_token \
-    GITHUB_TOKEN="$(cat /run/secrets/gh_token)" && \
-    git clone --filter=blob:none "https://x-access-token:${GITHUB_TOKEN}@github.com/HardyLaboratory/PartialCraft.git" /opt/BindCraft && \
+RUN git clone --filter=blob:none https://github.com/HardyLaboratory/PartialCraft.git /opt/BindCraft && \
     { git -C /opt/BindCraft checkout --detach "origin/${PARTIALCRAFT_REV}" 2>/dev/null || \
       git -C /opt/BindCraft checkout --detach "${PARTIALCRAFT_REV}"; } && \
-    git -C /opt/BindCraft remote set-url origin https://github.com/HardyLaboratory/PartialCraft.git && \
-    git clone --filter=blob:none "https://x-access-token:${GITHUB_TOKEN}@github.com/HardyLaboratory/NudgeMPNN.git" /tmp/nudgempnn && \
+    git clone --filter=blob:none https://github.com/HardyLaboratory/NudgeMPNN.git /tmp/nudgempnn && \
     { git -C /tmp/nudgempnn checkout --detach "origin/${NUDGEMPNN_REV}" 2>/dev/null || \
       git -C /tmp/nudgempnn checkout --detach "${NUDGEMPNN_REV}"; } && \
     git -C /tmp/nudgempnn rev-parse HEAD > /opt/NudgeMPNN.rev && \
     pip install --no-deps /tmp/nudgempnn && \
-    rm -rf /tmp/nudgempnn && \
-    ! grep -rl "x-access-token" /opt/conda/envs/BindCraft/lib/python3.10/site-packages /opt/BindCraft/.git/config
+    rm -rf /tmp/nudgempnn
 
 RUN chmod +x /opt/BindCraft/functions/DAlphaBall.gcc \
              /opt/BindCraft/functions/dssp \
