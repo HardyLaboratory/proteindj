@@ -132,7 +132,11 @@ def target_frame(input_target, design_target):
     return sup.rotran, sup.rms, len(fixed)
 
 
-# A segment is accepted where its backbone lands within this CA RMSD, in angstrom.
+# Backbone CA RMSD, in angstrom, above which a located segment is flagged as a poor
+# structural match. motifscaff_spec's sequence is held regardless -- the user named
+# those positions explicitly, so they are masked from downstream sequence design even
+# when PartialCraft did not hold their backbone well. This threshold only controls the
+# warning, never whether the segment is masked.
 MOTIF_RMS_TOL = 2.0
 
 
@@ -167,13 +171,14 @@ def locate_segments(design_pdb, binder_id, input_target, segments):
                   "not masked")
             continue
         rms, idx = hits[0]
-        if rms > MOTIF_RMS_TOL:
-            print(f"  warning: motif {lo}-{hi} ({seq}) not found in the design, best "
-                  f"backbone RMSD {rms:.2f} A; not masked")
-            continue
         runner_up = f", next {hits[1][0]:.2f} A" if len(hits) > 1 else ""
-        print(f"  motif {lo}-{hi} at binder {idx + 1}-{idx + len(want)}, "
-              f"RMSD {rms:.2f} A{runner_up}")
+        if rms > MOTIF_RMS_TOL:
+            print(f"  warning: motif {lo}-{hi} ({seq}) backbone RMSD {rms:.2f} A exceeds "
+                  f"{MOTIF_RMS_TOL:.1f} A; masking anyway at binder {idx + 1}-{idx + len(want)} "
+                  f"since motifscaff_spec always holds its sequence{runner_up}")
+        else:
+            print(f"  motif {lo}-{hi} at binder {idx + 1}-{idx + len(want)}, "
+                  f"RMSD {rms:.2f} A{runner_up}")
         spans.append((idx, idx + len(want)))
         cursor = idx + len(want)
     return spans

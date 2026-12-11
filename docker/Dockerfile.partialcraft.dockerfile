@@ -66,9 +66,7 @@ ENV JAX_PLATFORMS=rocm,cpu \
 
 FROM build-${GPU_BACKEND} AS final
 ARG GPU_BACKEND
-# PartialCraft main at 2026-12-07, which contains the whole no-pyrosetta branch. A sha
-# rather than a branch name, so a moved branch cannot be served from a cached layer.
-ARG PARTIALCRAFT_REV=479bbae6819eb031dbb24eedf0efaf6fe2e405d9
+ARG PARTIALCRAFT_REV=main
 ARG NUDGEMPNN_REV=main
 ENV PROTEINDJ_TOOL=partialcraft \
     PROTEINDJ_GPU_BACKEND=${GPU_BACKEND}
