@@ -142,7 +142,7 @@ workflow {
     println("╚═╝     ╚═╝  ╚═╝ ╚═════╝    ╚═╝   ╚══════╝╚═╝╚═╝  ╚═══╝╚═════╝  ╚════╝ ")
     println("                   ProteinDJ Protein Design Pipeline                   ")
     println("         Developers: Dylan Silke, Josh Hardy, Julie Iskander,          ")
-    println("         Junqi Pan, Thomas Litfin, David Ladd, Sarah Beecroft          ")
+    println("    Junqi Pan, Thomas Litfin, David Ladd, Sarah Beecroft, Ben Silke    ")
     println("***********************************************************************")
     println("* Pipeline Mode: ${params.design_mode}")
     println("* Number of designs: ${num_designs}")
