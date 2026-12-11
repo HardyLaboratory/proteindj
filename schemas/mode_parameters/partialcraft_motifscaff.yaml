@@ -131,7 +131,6 @@ other_parameters:
 - cpus
 - memory_gpu
 - memory_cpu
-- motifscaff_spec
 - pc_loss_objective
 - pc_omit_AAs
 - pc_fix_interface_residues

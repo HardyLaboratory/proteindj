@@ -271,9 +271,17 @@ value (e.g. `x_denovo`):
    - [ ] Add the new property definitions to [nextflow_schema.json](../nextflow_schema.json).
    - [ ] Add a new [schemas/mode_parameters/x_denovo.yaml](../schemas/mode_parameters) file,
      including the new mode's required mode-specific params in its `required:` list.
+   - [ ] Add `'x_denovo'` to the `MODES` list in
+     [scripts/generate_bindsweeper_schema.py](../scripts/generate_bindsweeper_schema.py). ⚠️
+     **Easy to miss**: this list is hand-maintained, not auto-discovered from `schemas/`, so a new
+     mode is silently absent from `binder_schema.json` (and therefore unusable/under-validated in
+     BindSweeper, see [docs/bindsweeper.md](../docs/bindsweeper.md)) even after running
+     `regenerate_schemas.sh`, until it's added here.
    - [ ] Run `./scripts/regenerate_schemas.sh` to (re)generate
      `schemas/nextflow_schema_x_denovo.json` and every other per-mode schema, plus bindsweeper's
      `binder_schema.json`, in one step.
+   - [ ] Add the new mode to the `### Supported Modes` list in
+     [docs/bindsweeper.md](../docs/bindsweeper.md).
 
 5. **Metadata**
    - [ ] Add `XMetadataConverter` to [scripts/metadata_converter.py](../scripts/metadata_converter.py)
