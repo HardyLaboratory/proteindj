@@ -110,7 +110,7 @@ RUN git clone --filter=blob:none https://github.com/HardyLaboratory/PartialCraft
     { git -C /tmp/nudgempnn checkout --detach "origin/${NUDGEMPNN_REV}" 2>/dev/null || \
       git -C /tmp/nudgempnn checkout --detach "${NUDGEMPNN_REV}"; } && \
     git -C /tmp/nudgempnn rev-parse HEAD > /opt/NudgeMPNN.rev && \
-    uv pip install --no-deps /tmp/nudgempnn && \
+    pip install --no-deps /tmp/nudgempnn && \
     rm -rf /tmp/nudgempnn
 
 RUN chmod +x /opt/BindCraft/functions/DAlphaBall.gcc \
