@@ -13,9 +13,16 @@ Due to the creative nature of protein design and the complexity of RFdiffusion t
 [**BindCraft design**](#bindcraftdesign)
 - [**bindcraft_denovo**](#mode-bindcraft) - hallucination of a binder using BindCraft
 
+[**PartialCraft design**](#partialcraftdesign) - each mode below starts from an existing binder (chain A) bound to a target (all other chains)
+- [**partialcraft_motifscaff**](#mode-partialcraft-motifscaff) – keep chosen residues of an existing binder, and rebuild and resize the rest by partial hallucination
+- [**partialcraft_redesign**](#mode-partialcraft-redesign) – redesign an existing binder by hallucination, starting from its fold
+
 [**BoltzGen design**](#boltzgendesign) - each mode below automatically runs as either monomer or binder design, depending on whether a target `input_pdb` is provided
 - [**boltzgen_denovo**](#mode-boltzgendenovo) – generative design of new monomers/binders using BoltzGen
 - [**boltzgen_motifscaff**](#mode-boltzgenmotifscaff) – redesign/rediffusion of an existing monomer/binder using BoltzGen
+
+[**RFD4-Proteina design**](#rfd4design)
+- [**rfd4_denovo**](#mode-rfd4denovo) – co-design a binder's sequence and structure against a single-chain target, then refold it for evaluation
 
 ## Preparing Target Structures for Binder Design <a name="binderdesign"></a>
 
@@ -27,7 +34,7 @@ If you want to test your binder designs in the context of a larger structure or 
 
 ### Specifying Hotspot / Target Residues <a name="specifying-hotspot--target-residues"></a>
 
-`hotspot_residues` (RFdiffusion, BindCraft, BoltzGen) and BoltzGen's `bg_not_binding_residues` both share the same residue-spec grammar: a comma-separated list of tokens, where each token is a chain-qualified single residue (e.g. `A56`), a chain-qualified range (e.g. `A115-120`), or a bare chain ID meaning every residue in that chain (e.g. `B`). A chain identifier is always required, e.g. `hotspot_residues = 'A56,A115-120,B'`.
+`hotspot_residues` (RFdiffusion, BindCraft, PartialCraft, BoltzGen) and BoltzGen's `bg_not_binding_residues` both share the same residue-spec grammar: a comma-separated list of tokens, where each token is a chain-qualified single residue (e.g. `A56`), a chain-qualified range (e.g. `A115-120`), or a bare chain ID meaning every residue in that chain (e.g. `B`). A chain identifier is always required, e.g. `hotspot_residues = 'A56,A115-120,B'`.
 
 ## RFdiffusion Design <a name="rfddesign"></a>
 
@@ -473,6 +480,109 @@ BindCraft offers more advanced settings and several protocols are available with
 
 For more details on BindCraft, see the official BindCraft [GitHub](https://github.com/martinpacesa/BindCraft) and [publication](https://doi.org/10.1038/s41586-025-09429-6). Note that since we are skipping the internal MPNN and AF2 prediction steps of BindCraft and using our own implementation, some of the advanced settings and filtering settings described will not be relevant for ProteinDJ. Refer to the ProteinDJ [Parameter Guide](docs/parameters.md) and [Filtering Guide](docs/parameters.md/#filtering-parameters) for which options are available here.
 
+## PartialCraft Design <a name="partialcraftdesign"></a>
+
+[PartialCraft](https://github.com/HardyLaboratory/PartialCraft) ([preprint](https://www.biorxiv.org/content/10.64898/2026.12.07.771309v1)) is a refactor of [BindCraft](https://github.com/martinpacesa/BindCraft) that hallucinates a binder with AlphaFold2 Multimer starting from an **existing binder** rather than from a random sequence. As with `bindcraft_denovo`, ProteinDJ only uses the hallucination stage and passes the designs to its own sequence design, structure prediction and analysis stages. If you use these modes, please cite both PartialCraft and BindCraft.
+
+Both PartialCraft modes are binder design modes, and use the same input conventions as `rfd_motifscaff` and `boltzgen_motifscaff`: `input_pdb` must contain the existing binder as **chain A**, and every other protein chain is treated as the target. `design_length` is not used, because the binder length follows from `input_pdb` (and `motifscaff_spec`). `flexible_residues` and `motifscaff_inpaint_seq` are not supported and will raise an error. You can use `hotspot_residues` on the target chain(s) (e.g. `hotspot_residues = 'B56,B115,B123'`) as well as the usual filters.
+
+### PartialCraft Motif Scaffolding Mode (partialcraft_motifscaff) <a name="mode-partialcraft-motifscaff"></a>
+
+<img src="../img/partialcraft_motifscaff.png" width="700">
+
+PartialCraft motif scaffolding mode holds chosen residues of the existing binder at their input coordinates and sequence, and rebuilds everything else by partial hallucination. The rebuilt region is hallucinated freely, because its input coordinates are always masked from the AlphaFold2 template. It can also change the length of each rebuilt region, so it can replace a loop, extend the termini, or grow a short peptide into a folded binder. The mode requires `motifscaff_spec`, which uses the same grammar as in the other motif scaffolding modes:
+- Keep token `A<start>-<end>` or `A<n>` - a run of the binder's residues (PDB author numbering) to hold fixed. Keep tokens must be on chain A, strictly ascending and non-overlapping.
+- Insert token `<n>` (exact count) or `<min>-<max>` (sampled range) - bare digit(s), no chain letter. This is the length of the region that is rebuilt at this position.
+
+Any binder residue not covered by a keep token (leading, trailing, or between two keep tokens) is deleted, and replaced by the insert token at that position if there is one. For example, to keep residues A1-30 and A50-88 of `examplebinder.pdb` and replace the 19 residues between them with a new loop of 5-10 residues:
+
+```
+partialcraft_motifscaff {
+    params {
+        design_mode = 'partialcraft_motifscaff'
+        input_pdb = './lib/examplebinder.pdb'
+        motifscaff_spec = 'A1-30,5-10,A50-88'
+    }
+}
+```
+
+To keep the whole binder and extend both termini by 10 residues:
+
+```
+partialcraft_motifscaff {
+    params {
+        design_mode = 'partialcraft_motifscaff'
+        input_pdb = './lib/examplebinder.pdb'
+        motifscaff_spec = '10,A1-88,10'
+    }
+}
+```
+
+Or, to grow a short peptide (chain A, residues 1-12) into a larger binder by adding 20-40 residues at each end:
+
+```
+partialcraft_motifscaff {
+    params {
+        design_mode = 'partialcraft_motifscaff'
+        input_pdb = './my_peptide_complex.pdb'
+        motifscaff_spec = '20-40,A1-12,20-40'
+    }
+}
+```
+
+A few rules apply because of how PartialCraft builds the binder:
+- Keep tokens must be in input order. A spec such as `A50-88,A1-30` is rejected.
+- Each keep token is its own fixed segment, even when it starts where the previous one ends, so an insert can split a stretch that is unbroken in the input: `A1-30,5,A31-60` keeps residues 1-60 and inserts 5 new residues after residue 30.
+- At most one insert token can sit between two keep tokens, and every keep token must be a residue present in chain A of `input_pdb`.
+
+If the spec leaves every rebuilt region at its input length (for example `A1-30,19,A50-88`), the binder keeps its length and only the regions outside the keep tokens are redesigned.
+
+You can also choose the interface objective the hallucination is driven on with `pc_loss_objective` (`'iptm'`, `'ipsae'` or `'actifptm'`) and the residue types to avoid with `pc_omit_AAs` (default `'C'`). As for the other modes, crop a large target to the region of interest in `input_pdb` before running (see [Preparing Target Structures for Binder Design](#binderdesign)):
+
+```
+partialcraft_motifscaff {
+    params {
+        design_mode = 'partialcraft_motifscaff'
+        input_pdb = './lib/examplebinder.pdb'
+        motifscaff_spec = 'A1-30,5-10,A50-88'
+        hotspot_residues = 'B56,B115,B123'
+        pc_loss_objective = 'ipsae'
+    }
+}
+```
+
+**Downstream sequence design.** The residues kept by `motifscaff_spec` are always held fixed during the subsequent ProteinMPNN/Full-Atom MPNN sequence design. By default (`pc_fix_interface_residues = true`) the interface residues of the binder that PartialCraft designed are held fixed as well, as for `bindcraft_denovo`. Set `pc_fix_interface_residues = false` to allow sequence design to change the interface residues (the motif stays fixed).
+
+### PartialCraft Redesign Mode (partialcraft_redesign) <a name="mode-partialcraft-redesign"></a>
+
+<img src="../img/partialcraft_redesign.png" width="700">
+
+PartialCraft redesign mode redesigns the **whole** existing binder against its target. PartialCraft uses the binder's fold as the starting point rather than its sequence, so no residues are held and the binder keeps its length. It only requires `input_pdb` with the binder as chain A:
+
+```
+partialcraft_redesign {
+    params {
+        design_mode = 'partialcraft_redesign'
+        input_pdb = './lib/examplebinder.pdb'
+    }
+}
+```
+
+As above, you can use `hotspot_residues`, `pc_loss_objective` and `pc_omit_AAs`. `motifscaff_spec` only applies to `partialcraft_motifscaff` and raises an error here. In this mode `pc_fix_interface_residues` (default `true`) holds the interface residues that PartialCraft designed during downstream sequence design. Set it to `false` to let sequence design change them too:
+
+```
+partialcraft_redesign {
+    params {
+        design_mode = 'partialcraft_redesign'
+        input_pdb = './lib/examplebinder.pdb'
+        hotspot_residues = 'B56,B115,B123'
+        pc_fix_interface_residues = false
+    }
+}
+```
+
+For the full list of PartialCraft parameters, see the [Parameter Guide](parameters.md#partialcraft-advanced-parameters). For more details on PartialCraft, see the [PartialCraft documentation](https://HardyLaboratory.github.io/PartialCraft/).
+
 ## BoltzGen Design <a name="boltzgendesign"></a>
 
 [BoltzGen](https://github.com/HannesStark/boltzgen) is an all-atom generative model that can design a new monomer or binder (`boltzgen_denovo`), or redesign/rediffuse part of an existing monomer or binder (`boltzgen_motifscaff`). Like BindCraft, BoltzGen's design step produces both backbone and an initial sequence together, which ProteinDJ passes through sequence design, structure prediction, and analysis stages. As with RFdiffusion, both modes automatically run as **monomer design** or **binder design** depending on whether a target `input_pdb` is provided (for `boltzgen_motifscaff`, monomer vs. binder is instead determined by whether `input_pdb` contains only chain A or additional target chain(s)) - you do not need to select monomer vs. binder explicitly.
@@ -624,5 +734,54 @@ boltzgen_motifscaff {
 ```
 
 For more details on BoltzGen, see the official [GitHub](https://github.com/HannesStark/boltzgen).
+
+## RFD4-Proteina Binder Design <a name="rfd4design"></a>
+
+### RFD4 De Novo Mode (rfd4_denovo) <a name="mode-rfd4denovo"></a>
+
+RFD4-Proteina designs a binder backbone and sequence together against a target protein. To run this mode, provide a target PDB and a design length. The target PDB must contain one protein chain with standard amino acids. For example, to design binders 60–100 residues long against PD-L1:
+
+
+```groovy
+ rfd4_denovo {
+    params {
+        design_mode = 'rfd4_denovo'
+        input_pdb = './benchmarkdata/5o45_pd-l1.pdb'
+        design_length = '60-100'
+        pred_method = 'boltz'
+    }
+}
+```
+
+You can guide binder placement with optional `hotspot_residues` (see [Specifying Hotspot / Target Residues](#specifying-hotspot--target-residues) for the accepted format):
+
+```
+rfd4_denovo {
+    params {
+        design_mode = 'rfd4_denovo'
+        input_pdb = './benchmarkdata/5o45_pd-l1.pdb'
+        design_length = '60-100'
+        hotspot_residues = 'A56,A115,A123'
+    }
+}
+```
+
+If part of the target is disordered or flexible, use `flexible_residues` to leave that region's
+structure unconditioned. As in RFdiffusion binder design, this changes structural conditioning only:
+the target sequence remains fixed while RFD4 generates the selected residues' conformation in the
+complex.
+
+```groovy
+rfd4_denovo {
+    params {
+        design_mode = 'rfd4_denovo'
+        input_pdb = './benchmarkdata/5o45_pd-l1.pdb'
+        design_length = '60-100'
+        flexible_residues = 'A17-20'
+    }
+}
+```
+
+RFD4 designs the binder sequence and structure together, so set `seqs_per_design = 1`. You can select AF2 or Boltz-2 for structure prediction with `pred_method`.
 
 [⬅️ Back to Main README](../README.md)

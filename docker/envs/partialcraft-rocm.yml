@@ -1,0 +1,13 @@
+# Python packages from partialcraft-rocm-pip.txt are installed separately with uv.
+name: BindCraft
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10.22
+  - pip=26.2.1
+  - ffmpeg=9.1.0
+  - x264=1!164.3095
+  - libgfortran5=16.2.0
+  - fsspec=2026.7.0
+  - immutabledict=4.3.1
+  - joblib=1.6.0

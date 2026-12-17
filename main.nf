@@ -4,6 +4,8 @@ nextflow.enable.dsl = 2
 include { GenerateRFDContigs; GenerateRFDFoldCond; FilterFold ; RunRFD } from './modules/rfdiffusion.nf'
 include { AnalyseBC; PrepBC; RunBC } from './modules/bindcraft.nf'
 include { AnalyseBG; PrepBG; RunBG } from './modules/boltzgen.nf'
+include { AnalysePC; PrepPC; RunPC } from './modules/partialcraft.nf'
+include { PrepRFD4; RunRFD4; AnalyseRFD4; UseRFD4Sequences } from './modules/rfd4.nf'
 include { PrepFAMPNN ; RunFAMPNN } from './modules/fampnn.nf'
 include { FilterSeq; PrepMPNN ; RunMPNN } from './modules/proteinmpnn.nf'
 include { AlignAF2; FilterAF2; RunAF2 } from './modules/af2.nf'
@@ -20,6 +22,8 @@ include { Compress as CompressBoltz } from './modules/compress'
 include { Compress as CompressBoltzUnbound } from './modules/compress'
 include { Compress as CompressBC } from './modules/compress'
 include { Compress as CompressBG } from './modules/compress'
+include { Compress as CompressPC } from './modules/compress'
+include { Compress as CompressRFD4 } from './modules/compress'
 include { MergeUncroppedTarget } from './modules/merge_uncropped_target.nf'
 
 workflow {
@@ -54,15 +58,23 @@ workflow {
 
     def outputDirectory = params.out_dir
 
-    VALID_MODES = ['bindcraft_denovo', 'boltzgen_denovo', 'boltzgen_motifscaff', 'rfd_denovo', 'rfd_foldcond', 'rfd_motifscaff', 'rfd_partialdiff']
+    VALID_MODES = ['bindcraft_denovo', 'boltzgen_denovo', 'boltzgen_motifscaff', 'partialcraft_motifscaff', 'partialcraft_redesign', 'rfd4_denovo', 'rfd_denovo', 'rfd_foldcond', 'rfd_motifscaff', 'rfd_partialdiff']
     if (!(params.design_mode in VALID_MODES)) {
         throw new IllegalArgumentException("Invalid design mode: ${params.design_mode}. Must be one of: ${VALID_MODES.join(', ')}")
+    }
+
+    if (!(params.gpu_backend in ['cuda', 'rocm'])) {
+        throw new IllegalArgumentException("Invalid gpu_backend: ${params.gpu_backend}. Must be 'cuda' or 'rocm'.")
+    }
+    // RFD4 has no cuEquivariance on ROCm and runs its torch fallbacks.
+    if (params.gpu_backend == 'rocm' && params.design_mode == 'rfd4_denovo') {
+        log.warn "rfd4_denovo on gpu_backend 'rocm' is experimental: RFD4 is not supported on AMD GPUs upstream."
     }
 
     // Auto-detect monomer vs binder behavior for RFdiffusion/BoltzGen modes (computed once, used throughout)
     def running_fold_design = !params.skip_fold && !params.skip_fold_seq && !params.skip_fold_seq_pred
     def is_binder_mode
-    if (params.design_mode == 'bindcraft_denovo') {
+    if (params.design_mode in ['bindcraft_denovo', 'partialcraft_motifscaff', 'partialcraft_redesign', 'rfd4_denovo']) {
         is_binder_mode = true
     } else if (running_fold_design) {
         // Fold design will run this invocation - detect from RFdiffusion/BoltzGen input parameters
@@ -87,6 +99,9 @@ workflow {
     if (params.skip_fold_seq_pred && params.rank_designs) {
         error("--rank_designs cannot be used with --skip_fold_seq_pred since no prediction metrics are generated to rank on.")
     }
+
+    // Fail fast if the model directories needed by the stages that will run are missing
+    ModelValidator.validate(params)
 
     // Validate ranking metric matches prediction method
     def ranking_metric = null
@@ -115,7 +130,7 @@ workflow {
     def seq_max_score_param = seq_max_score != null ? "--max-score ${seq_max_score}" : ''
     def seq_filter_params = Utils.formatFilterParams(params, "seq", ["min_ext_coef", "max_ext_coef", "min_pi", "max_pi"])
     def af2_filter_params = Utils.formatFilterParams(params, "af2", ["min_iptm", "max_pae_interaction", "max_pae_overall", "max_pae_binder", "max_pae_target", "min_plddt_overall", "min_plddt_binder", "min_plddt_target", "max_rmsd_overall", "max_rmsd_binder_bndaln", "max_rmsd_binder_tgtaln", "max_rmsd_target"])
-    def boltz_filter_params = Utils.formatFilterParams(params, "boltz", ["max_rmsd_overall", "max_rmsd_binder", "max_rmsd_target", "min_conf_score", "min_ptm", "min_ptm_binder", "min_ptm_target", "min_iptm", "min_plddt", "min_iplddt", "max_pde", "max_ipde", "min_ipSAE_min", "min_LIS", "min_pDockQ2_min", "max_pae_interaction", "max_unbound_rmsd", "min_unbound_conf_score", "min_unbound_ptm", "min_unbound_plddt", "max_unbound_pde"])
+    def boltz_filter_params = Utils.formatFilterParams(params, "boltz", ["max_rmsd_overall", "max_rmsd_designed", "max_rmsd_binder", "max_rmsd_target", "min_conf_score", "min_ptm", "min_ptm_binder", "min_ptm_target", "min_iptm", "min_plddt", "min_plddt_designed", "min_iplddt", "max_pde", "max_ipde", "min_ipSAE_min", "min_LIS", "min_pDockQ2_min", "max_pae_interaction", "max_unbound_rmsd", "min_unbound_conf_score", "min_unbound_ptm", "min_unbound_plddt", "max_unbound_pde"])
     def analysis_filter_params = Utils.formatFilterParams(params, "pr", ["min_helices", "max_helices", "min_strands", "max_strands", "min_total_ss", "max_total_ss", "min_rog", "max_rog", "min_intface_bsa", "min_intface_shpcomp", "min_intface_hbonds", "max_intface_unsat_hbonds", "max_intface_deltag", "max_intface_deltagtobsa", "max_surfhphobics", "max_sap", "max_sap_complex"])
 
     println("***********************************************************************")
@@ -127,7 +142,7 @@ workflow {
     println("╚═╝     ╚═╝  ╚═╝ ╚═════╝    ╚═╝   ╚══════╝╚═╝╚═╝  ╚═══╝╚═════╝  ╚════╝ ")
     println("                   ProteinDJ Protein Design Pipeline                   ")
     println("         Developers: Dylan Silke, Josh Hardy, Julie Iskander,          ")
-    println("                  Junqi Pan, Thomas Litfin, David Ladd                 ")
+    println("    Junqi Pan, Thomas Litfin, David Ladd, Sarah Beecroft, Ben Silke    ")
     println("***********************************************************************")
     println("* Pipeline Mode: ${params.design_mode}")
     println("* Number of designs: ${num_designs}")
@@ -183,7 +198,40 @@ workflow {
         engine.validateParams()
         engine.startupMessages().each { log.info(it) }
 
-        if (params.design_mode=="bindcraft_denovo"){
+        if (params.design_mode in ["partialcraft_motifscaff", "partialcraft_redesign"]){
+            // Use PartialCraft for fold design, starting from an existing binder
+
+            def pc_advanced_json
+            if(!params.pc_advanced_json){
+                pc_advanced_json = file("${projectDir}/lib/bindcraft/settings_advanced/${engine.advancedSettingsRelativePath()}")
+                log.info "Selected advanced design settings file: ${pc_advanced_json}\n"
+            } else {
+                pc_advanced_json = file(params.pc_advanced_json)
+            }
+
+            def pc_filters_json = file("${projectDir}/lib/bindcraft/settings_filters/no_filters.json")
+
+            def inputFiles = engine.collectInputFiles().collect { file(it) }
+            inputFiles.each { inputFile ->
+                inputFile.copyTo(inputsDir.resolve(inputFile.name))
+            }
+
+            pc_ch = Channel
+                .fromList((0..<num_batches))
+
+            PrepPC(pc_ch,batch_size,file(params.input_pdb),pc_advanced_json)
+
+            RunPC(PrepPC.out, pc_filters_json, file(params.input_pdb))
+
+            AnalysePC(RunPC.out.pdbs_csvs.flatten().collect(), file(params.input_pdb))
+            AnalysePC.out.pdbs_jsons.set { pc_pdbs_jsons }
+
+            CompressPC("pc", pc_pdbs_jsons.flatten().collect())
+
+            Utils
+                .rebatchTuples(pc_pdbs_jsons, 200)
+                .set { fold_tuples }
+        } else if (params.design_mode=="bindcraft_denovo"){
             // Use Bindcraft for fold design
 
             // Select advanced settings json file    
@@ -261,6 +309,33 @@ workflow {
                 .rebatchTuples(bg_pdbs_jsons, 200)
                 .set { fold_tuples }
 
+        } else if (params.design_mode == 'rfd4_denovo') {
+            if (params.rfd4_triton_cache) {
+                def rfd4TritonCacheDir = file(params.rfd4_triton_cache)
+                if (!rfd4TritonCacheDir.isAbsolute()) {
+                    throw new IllegalArgumentException('rfd4_triton_cache must be an absolute path, or null to use the task work directory')
+                }
+                if (rfd4TritonCacheDir.exists() && !rfd4TritonCacheDir.isDirectory()) {
+                    throw new IllegalArgumentException("rfd4_triton_cache (${rfd4TritonCacheDir}) exists but is not a directory")
+                }
+                rfd4TritonCacheDir.mkdirs()
+                if (!rfd4TritonCacheDir.isDirectory()) {
+                    throw new IllegalArgumentException("Failed to create rfd4_triton_cache (${rfd4TritonCacheDir}). Check parent directory permissions.")
+                }
+            }
+            def inputFiles = engine.collectInputFiles().collect { file(it) }
+            inputFiles.each { inputFile -> inputFile.copyTo(inputsDir.resolve(inputFile.name)) }
+            PrepRFD4(file(params.input_pdb))
+            def designs_per_gpu = batch_size
+            PrepRFD4.out
+                .flatMap { spec, target ->
+                    (0..<num_batches).collect { batchId -> tuple(batchId, designs_per_gpu, spec, target) }
+                }
+                .set { rfd4_ch }
+            RunRFD4(rfd4_ch)
+            AnalyseRFD4(RunRFD4.out.samples)
+            CompressRFD4('rfd4', AnalyseRFD4.out.pdbs_jsons.flatten().collect())
+            Utils.rebatchTuples(AnalyseRFD4.out.pdbs_jsons, 200).set { fold_tuples }
         } else { // Use RFdiffusion for fold design
             // Check which contigs auto-generation strategy applies for this mode
             if (params.design_mode == 'rfd_foldcond'){
@@ -407,8 +482,20 @@ workflow {
     ///////////////////////////
     // Run Sequence Design if not skipped
     if (!params.skip_fold_seq & !params.skip_fold_seq_pred & !params.run_fold_only) {
+        // Fold design JSONs hold the fixed-residue masks that PrepBoltz uses to avoid templating designed residues
+        filt_fold_pdbs_jsons
+            .map { it[1] }
+            .flatten()
+            .collect()
+            .set { fold_jsons_for_boltz }
+
         // Sequence design (either MPNN or FAMPNN)
-        if (params.seq_method == "mpnn") {
+        if (params.design_mode == 'rfd4_denovo') {
+            UseRFD4Sequences(filt_fold_pdbs_jsons)
+            UseRFD4Sequences.out.pdbs.collect().set { filt_seq_pdbs }
+            filt_fold_pdbs_jsons.set { seq_tuple }
+        }
+        else if (params.seq_method == "mpnn") {
             // Add FIXED labels to PDBs for target residues so the sequence does not change
             PrepMPNN(filt_fold_pdbs_jsons)
             
@@ -473,11 +560,13 @@ workflow {
         }
 
         // Filter designs by sequence score
-        FilterSeq(seq_tuple, seq_max_score_param, seq_filter_params)
-        FilterSeq.out.pdbs
-            .flatten()
-            .collect()
-            .set { filt_seq_pdbs }
+        if (params.design_mode != 'rfd4_denovo') {
+            FilterSeq(seq_tuple, seq_max_score_param, seq_filter_params)
+            FilterSeq.out.pdbs
+                .flatten()
+                .collect()
+                .set { filt_seq_pdbs }
+        }
     }
     else if (!params.skip_fold_seq_pred & !params.run_fold_only) {
         // Skip sequence design and run prediction using existing PDBs from specified directory
@@ -506,6 +595,11 @@ workflow {
         Channel
             .of(pdbs_for_pred)
             .set { filt_seq_pdbs }
+
+        // No fold design JSONs available, so Boltz templates all residues
+        Channel
+            .value(file("${projectDir}/lib/NO_FILE"))
+            .set { fold_jsons_for_boltz }
     }
     else if (params.skip_fold_seq_pred) {
         println("Skipping Sequence Design stage as skip_fold_seq_pred=true.")
@@ -571,23 +665,26 @@ workflow {
             }
         }
         else if (params.pred_method == "boltz") {
-            // Handle MSA file input
+            // Handle MSA file input - one-or-more comma-separated .a3m files (one per target
+            // chain, matched positionally in chain order by PrepBoltz)
             if (params.boltz_input_msa) {
-                msa_input = file(params.boltz_input_msa, checkIfExists: true)
+                msa_input = params.boltz_input_msa.toString().split(',').collect { file(it.trim(), checkIfExists: true) }
             } else {
-                msa_input = file("${projectDir}/lib/NO_FILE")
+                msa_input = [file("${projectDir}/lib/NO_FILE")]
             }
 
             // Prep yaml files for Boltz-2
-            PrepBoltz(pred_input_pdbs, msa_input, is_binder_mode, false)
+            PrepBoltz(pred_input_pdbs, msa_input, is_binder_mode, false, fold_jsons_for_boltz)
 
             // Handle templates - use empty channel if not present
             PrepBoltz.out.templates
                 .ifEmpty(file("${projectDir}/lib/NO_FILE"))
                 .set { templates_ch }
 
-            // Handle MSA file - use empty channel if not present
+            // Handle MSA file(s) - use empty channel if not present. With multiple MSAs the
+            // output is a list, so wrap it to stop combine() flattening it into the tuple
             PrepBoltz.out.msa_file
+                .map { [it] }
                 .ifEmpty(file("${projectDir}/lib/NO_FILE"))
                 .set { msa_ch }
 
@@ -623,17 +720,17 @@ workflow {
 
             // Align Boltz Predictions to FAMPNN output and calculate RMSD
             if (is_binder_mode) {
-                AlignBoltz(boltz_with_metrics, designs_for_alignment, 'binder')
+                AlignBoltz(boltz_with_metrics, designs_for_alignment, 'binder', fold_jsons_for_boltz)
             }
             else {
-                AlignBoltz(boltz_with_metrics, designs_for_alignment, 'monomer')
+                AlignBoltz(boltz_with_metrics, designs_for_alignment, 'monomer', fold_jsons_for_boltz)
             }
 
             // Optional unbound (target-free) binder-only prediction, for QC of fold consistency
             // in the absence of the target. Runs as a fully separate Boltz-2 prediction of chain A only.
             def unbound_json_files
             if (is_binder_mode && params.boltz_predict_unbound_binder) {
-                PrepBoltzUnbound(pred_input_pdbs, file("${projectDir}/lib/NO_FILE"), is_binder_mode, true)
+                PrepBoltzUnbound(pred_input_pdbs, file("${projectDir}/lib/NO_FILE"), is_binder_mode, true, file("${projectDir}/lib/NO_FILE"))
 
                 PrepBoltzUnbound.out.templates
                     .ifEmpty(file("${projectDir}/lib/NO_FILE"))
@@ -656,7 +753,7 @@ workflow {
                     .set { unbound_pred_tuple }
 
                 // Align to the original (binder+target) design, comparing chain A only
-                AlignBoltzUnbound(unbound_pred_tuple, designs_for_alignment, 'unbound_binder')
+                AlignBoltzUnbound(unbound_pred_tuple, designs_for_alignment, 'unbound_binder', file("${projectDir}/lib/NO_FILE"))
 
                 CompressBoltzUnbound("boltz_unbound", AlignBoltzUnbound.out.pdbs_jsons.flatten().collect())
 
@@ -736,23 +833,26 @@ workflow {
 
             // --- Stage 2: Boltz-2 predict + filter on AF2 survivors ---
 
-            // Handle MSA file input
+            // Handle MSA file input - one-or-more comma-separated .a3m files (one per target
+            // chain, matched positionally in chain order by PrepBoltz)
             if (params.boltz_input_msa) {
-                msa_input = file(params.boltz_input_msa, checkIfExists: true)
+                msa_input = params.boltz_input_msa.toString().split(',').collect { file(it.trim(), checkIfExists: true) }
             } else {
-                msa_input = file("${projectDir}/lib/NO_FILE")
+                msa_input = [file("${projectDir}/lib/NO_FILE")]
             }
 
             // Prep yaml files for Boltz-2
-            PrepBoltz(boltz_input_pdbs, msa_input, is_binder_mode, false)
+            PrepBoltz(boltz_input_pdbs, msa_input, is_binder_mode, false, fold_jsons_for_boltz)
 
             // Handle templates - use empty channel if not present
             PrepBoltz.out.templates
                 .ifEmpty(file("${projectDir}/lib/NO_FILE"))
                 .set { templates_ch }
 
-            // Handle MSA file - use empty channel if not present
+            // Handle MSA file(s) - use empty channel if not present. With multiple MSAs the
+            // output is a list, so wrap it to stop combine() flattening it into the tuple
             PrepBoltz.out.msa_file
+                .map { [it] }
                 .ifEmpty(file("${projectDir}/lib/NO_FILE"))
                 .set { msa_ch }
 
@@ -788,17 +888,17 @@ workflow {
 
             // Align Boltz Predictions to FAMPNN output and calculate RMSD
             if (is_binder_mode) {
-                AlignBoltz(boltz_with_metrics, designs_for_alignment, 'binder')
+                AlignBoltz(boltz_with_metrics, designs_for_alignment, 'binder', fold_jsons_for_boltz)
             }
             else {
-                AlignBoltz(boltz_with_metrics, designs_for_alignment, 'monomer')
+                AlignBoltz(boltz_with_metrics, designs_for_alignment, 'monomer', fold_jsons_for_boltz)
             }
 
             // Optional unbound (target-free) binder-only prediction, for QC of fold consistency
             // in the absence of the target. Runs as a fully separate Boltz-2 prediction of chain A only.
             def unbound_json_files
             if (is_binder_mode && params.boltz_predict_unbound_binder) {
-                PrepBoltzUnbound(boltz_input_pdbs, file("${projectDir}/lib/NO_FILE"), is_binder_mode, true)
+                PrepBoltzUnbound(boltz_input_pdbs, file("${projectDir}/lib/NO_FILE"), is_binder_mode, true, file("${projectDir}/lib/NO_FILE"))
 
                 PrepBoltzUnbound.out.templates
                     .ifEmpty(file("${projectDir}/lib/NO_FILE"))
@@ -821,7 +921,7 @@ workflow {
                     .set { unbound_pred_tuple }
 
                 // Align to the original (binder+target) design, comparing chain A only
-                AlignBoltzUnbound(unbound_pred_tuple, designs_for_alignment, 'unbound_binder')
+                AlignBoltzUnbound(unbound_pred_tuple, designs_for_alignment, 'unbound_binder', file("${projectDir}/lib/NO_FILE"))
 
                 CompressBoltzUnbound("boltz_unbound", AlignBoltzUnbound.out.pdbs_jsons.flatten().collect())
 

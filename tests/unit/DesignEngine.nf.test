@@ -52,6 +52,64 @@ nextflow_function {
         }
     }
 
+    test("forMode dispatches rfd4_denovo to RFD4Engine") {
+        when {
+            function {
+                """
+                input[0] = "[A1-88/0]"
+                """
+            }
+        }
+        then {
+            assert function.success
+            assert DesignEngine.forMode([design_mode: "rfd4_denovo"], true).class.simpleName == 'RFD4Engine'
+        }
+    }
+
+    test("RFD4 inference batch size must be positive") {
+        when {
+            function {
+                """
+                input[0] = "[A1-88/0]"
+                """
+            }
+        }
+        then {
+            assert function.success
+            def base = [design_mode: 'rfd4_denovo', design_length: '60-100',
+                        input_pdb: 'target.pdb', seqs_per_design: 1]
+            new RFD4Engine(base + [rfd4_inference_batch_size: 4], true).validateParams()
+            def threw = false
+            try {
+                new RFD4Engine(base + [rfd4_inference_batch_size: 0], true).validateParams()
+            } catch (IllegalArgumentException e) {
+                threw = true
+            }
+            assert threw
+        }
+    }
+
+    test("RFD4Engine.validateParams rejects an invalid flexible_residues format") {
+        when {
+            function {
+                """
+                input[0] = "[A1-88/0]"
+                """
+            }
+        }
+        then {
+            assert function.success
+            def threw = false
+            try {
+                new RFD4Engine([design_mode: 'rfd4_denovo', design_length: '60-100',
+                    input_pdb: 'target.pdb', flexible_residues: '10-20'], true).validateParams()
+            } catch (IllegalArgumentException e) {
+                threw = e.message.contains('flexible_residues format invalid')
+            }
+            assert threw
+        }
+    }
+
     test("BindCraftEngine.validateParams accepts valid bc_chains and hotspot_residues") {
         when {
             function {
@@ -164,6 +222,42 @@ nextflow_function {
                 threw = true
             }
             assert threw
+        }
+    }
+
+    test("BoltzGenEngine.validateParams rejects an invalid bg_use_kernels value") {
+        when {
+            function {
+                """
+                input[0] = "[A1-88/0]"
+                """
+            }
+        }
+        then {
+            assert function.success
+            def threw = false
+            try {
+                new BoltzGenEngine([design_mode: "boltzgen_denovo", design_length: "65-150", bg_use_kernels: "maybe"], false).validateParams()
+            } catch (IllegalArgumentException e) {
+                threw = true
+            }
+            assert threw
+        }
+    }
+
+    test("BoltzGenEngine.validateParams accepts bg_use_kernels as a string or boolean") {
+        when {
+            function {
+                """
+                input[0] = "[A1-88/0]"
+                """
+            }
+        }
+        then {
+            assert function.success
+            ["auto", "true", "false", "FALSE", true, false, null].each { value ->
+                new BoltzGenEngine([design_mode: "boltzgen_denovo", design_length: "65-150", bg_use_kernels: value], false).validateParams()
+            }
         }
     }
 
@@ -500,7 +594,7 @@ nextflow_function {
             // examplebinder.pdb: chain A residues 1-88 (binder), chain B residues 89-203 (target)
             def params = [design_mode: "rfd_motifscaff", is_binder_mode: true, input_pdb: "${projectDir}/lib/examplebinder.pdb", motifscaff_spec: "5-10,A1-88,10-20"]
             def cmd = new RFDiffusionParams(params).generateCommandString(RFDiffusionParams.AUTO_CONTIGS_SENTINEL)
-            assert cmd.contains("contigmap.contigs=[5-10 A1-88 10-20/0 B89-203]")
+            assert cmd.contains("contigmap.contigs=[5-10/A1-88/10-20/0 B89-203]")
         }
     }
 
@@ -614,8 +708,24 @@ nextflow_function {
             assert function.success
             def params = [design_mode: "rfd_motifscaff", is_binder_mode: false, input_pdb: "${projectDir}/lib/examplebinder.pdb", motifscaff_spec: "5-10,A1-88,10-20"]
             def cmd = new RFDiffusionParams(params).generateCommandString(RFDiffusionParams.AUTO_CONTIGS_SENTINEL)
-            assert cmd.contains("contigmap.contigs=[5-10 A1-88 10-20]")
+            assert cmd.contains("contigmap.contigs=[5-10/A1-88/10-20]")
             assert !cmd.contains("/0 B")
+        }
+    }
+
+    test("RFDiffusionParams writes single-residue motifscaff_spec tokens as explicit ranges") {
+        when {
+            function {
+                """
+                input[0] = "[A1-88/0]"
+                """
+            }
+        }
+        then {
+            assert function.success
+            def params = [design_mode: "rfd_motifscaff", is_binder_mode: false, input_pdb: "${projectDir}/lib/examplebinder.pdb", motifscaff_spec: "5-10,A60,10-20"]
+            def cmd = new RFDiffusionParams(params).generateCommandString(RFDiffusionParams.AUTO_CONTIGS_SENTINEL)
+            assert cmd.contains("contigmap.contigs=[5-10/A60-60/10-20]")
         }
     }
 
@@ -678,7 +788,7 @@ nextflow_function {
             // examplebinder.pdb: chain A residues 1-88 (binder), chain B residues 89-203 (target)
             def params = [design_mode: "rfd_partialdiff", is_binder_mode: true, input_pdb: "${projectDir}/lib/examplebinder.pdb", rfd_partialdiff_spec: "A1-19,59", rfd_partialdiff_timesteps: 20]
             def cmd = new RFDiffusionParams(params).generateCommandString(RFDiffusionParams.AUTO_PARTIALDIFF_SENTINEL)
-            assert cmd.contains("contigmap.contigs=[A1-19 59/0 B89-203]")
+            assert cmd.contains("contigmap.contigs=[A1-19/59/0 B89-203]")
         }
     }
 
@@ -694,7 +804,7 @@ nextflow_function {
             assert function.success
             def params = [design_mode: "rfd_partialdiff", is_binder_mode: false, input_pdb: "${projectDir}/lib/examplebinder.pdb", rfd_partialdiff_spec: "A1-19,59", rfd_partialdiff_timesteps: 20]
             def cmd = new RFDiffusionParams(params).generateCommandString(RFDiffusionParams.AUTO_PARTIALDIFF_SENTINEL)
-            assert cmd.contains("contigmap.contigs=[A1-19 59]")
+            assert cmd.contains("contigmap.contigs=[A1-19/59]")
             assert !cmd.contains("/0 B")
         }
     }
@@ -744,6 +854,180 @@ nextflow_function {
             def params = [design_mode: "rfd_partialdiff", is_binder_mode: true, input_pdb: "${projectDir}/lib/examplebinder.pdb", rfd_partialdiff_timesteps: 20, flexible_residues: "B90-95"]
             def cmd = new RFDiffusionParams(params).generateCommandString("[88-88/0 B89-203]")
             assert cmd.contains("contigmap.inpaint_str=[B90-95]")
+        }
+    }
+
+    test("PartialCraftEngine.validateParams rejects motifscaff_spec on partialcraft_redesign") {
+        when {
+            function {
+                """
+                input[0] = "[A1-88/0]"
+                """
+            }
+        }
+        then {
+            assert function.success
+            def fails = { Closure c ->
+                try { c(); return false } catch (IllegalArgumentException e) { return true }
+            }
+            assert fails { new PartialCraftEngine([design_mode: "partialcraft_redesign", motifscaff_spec: "A10-50"], true).validateParams() }
+        }
+    }
+
+    test("PartialCraftEngine.validateParams requires motifscaff_spec for partialcraft_motifscaff") {
+        when {
+            function {
+                """
+                input[0] = "[A1-88/0]"
+                """
+            }
+        }
+        then {
+            assert function.success
+            def fails = { Closure c ->
+                try { c(); return false } catch (IllegalArgumentException e) { return true }
+            }
+            assert fails { new PartialCraftEngine([design_mode: "partialcraft_motifscaff"], true).validateParams() }
+            new PartialCraftEngine([design_mode: "partialcraft_motifscaff", motifscaff_spec: "A5-20,10,A45-60"], true).validateParams()
+        }
+    }
+
+    test("PartialCraftEngine.validateParams rejects motifscaff_inpaint_seq and flexible_residues") {
+        when {
+            function {
+                """
+                input[0] = "[A1-88/0]"
+                """
+            }
+        }
+        then {
+            assert function.success
+            def fails = { Closure c ->
+                try { c(); return false } catch (IllegalArgumentException e) { return true }
+            }
+            assert fails { new PartialCraftEngine([design_mode: "partialcraft_motifscaff", motifscaff_spec: "A5-20", motifscaff_inpaint_seq: "A5-10"], true).validateParams() }
+            assert fails { new PartialCraftEngine([design_mode: "partialcraft_redesign", flexible_residues: "A5-10"], true).validateParams() }
+        }
+    }
+
+    test("PartialCraftEngine.resolveMotifscaffSpec converts keep and insert tokens to positions and region_lengths") {
+        when {
+            function {
+                """
+                input[0] = "[A1-88/0]"
+                """
+            }
+        }
+        then {
+            assert function.success
+            def residues = (1..88).toList()
+            def resolved = PartialCraftEngine.resolveMotifscaffSpec("7-10,A10-50,5,A60-88", residues)
+            assert resolved.positions == "10-50,60-88"
+            assert resolved.regionLengths == ["7-10", 5, 0]
+            // residues the spec does not mention are deleted: written as 0, not null
+            assert PartialCraftEngine.resolveMotifscaffSpec("A10-50,A60-88", residues).regionLengths == [0, 0, 0]
+        }
+    }
+
+    test("PartialCraftEngine.resolveMotifscaffSpec leaves regionLengths unset when every region keeps its input length") {
+        when {
+            function {
+                """
+                input[0] = "[A1-88/0]"
+                """
+            }
+        }
+        then {
+            assert function.success
+            def residues = (1..88).toList()
+            def resolved = PartialCraftEngine.resolveMotifscaffSpec("A1-30,9,A40-88", residues)
+            assert resolved.positions == "1-30,40-88"
+            assert resolved.regionLengths == null
+            // keep tokens that touch stay separate segments, with an empty region between them
+            def touching = PartialCraftEngine.resolveMotifscaffSpec("A1-30,A31-60,10", residues)
+            assert touching.positions == "1-30,31-60"
+            assert touching.regionLengths == [0, 0, 10]
+            // an insert can go between residues that are adjacent in the input
+            def inserted = PartialCraftEngine.resolveMotifscaffSpec("A1-30,5,A31-60", residues)
+            assert inserted.positions == "1-30,31-60"
+            assert inserted.regionLengths == [0, 5, 0]
+        }
+    }
+
+    test("PartialCraftEngine.resolveMotifscaffSpec rejects specs PartialCraft cannot build") {
+        when {
+            function {
+                """
+                input[0] = "[A1-88/0]"
+                """
+            }
+        }
+        then {
+            assert function.success
+            def fails = { Closure c ->
+                try { c(); return false } catch (IllegalArgumentException e) { return true }
+            }
+            def residues = (1..88).toList()
+            assert fails { PartialCraftEngine.resolveMotifscaffSpec("A1-30,A25-60", residues) }
+            assert fails { PartialCraftEngine.resolveMotifscaffSpec("A50-88,A1-30", residues) }
+            assert fails { PartialCraftEngine.resolveMotifscaffSpec("B1-30", residues) }
+            assert fails { PartialCraftEngine.resolveMotifscaffSpec("A1-30,5,6,A40-50", residues) }
+            assert fails { PartialCraftEngine.resolveMotifscaffSpec("A1-95", residues) }
+        }
+    }
+
+    test("PartialCraftEngine.validateParams checks motifscaff_spec and the chains against input_pdb") {
+        when {
+            function {
+                """
+                input[0] = "[A1-88/0]"
+                """
+            }
+        }
+        then {
+            assert function.success
+            def fails = { Closure c ->
+                try { c(); return false } catch (IllegalArgumentException e) { return true }
+            }
+            def base = [design_mode: "partialcraft_motifscaff", input_pdb: "${projectDir}/lib/examplebinder.pdb"]
+            new PartialCraftEngine(base + [motifscaff_spec: "A1-30,5,A40-88"], true).validateParams()
+            assert fails { new PartialCraftEngine(base + [motifscaff_spec: "A1-300"], true).validateParams() }
+            // a single-chain input has no target
+            assert fails { new PartialCraftEngine([design_mode: "partialcraft_redesign", input_pdb: "${projectDir}/benchmarkdata/5o45_pd-l1.pdb"], true).validateParams() }
+        }
+    }
+
+    test("PartialCraftEngine picks PartialCraft's 4stage advanced settings file for every mode") {
+        when {
+            function {
+                """
+                input[0] = "[A1-88/0]"
+                """
+            }
+        }
+        then {
+            assert function.success
+            def pick = { String mode -> new PartialCraftEngine([design_mode: mode], true).advancedSettingsRelativePath() }
+            assert pick("partialcraft_motifscaff") == "partial_design_4stage_noMPNN.json"
+            assert pick("partialcraft_redesign") == "partial_design_4stage_noMPNN.json"
+            ["partialcraft_motifscaff", "partialcraft_redesign"].each {
+                assert new File("${projectDir}/lib/bindcraft/settings_advanced/${pick(it)}").isFile()
+            }
+        }
+    }
+
+    test("PartialCraftEngine.validateParams accepts partialcraft_redesign with no motifscaff-only parameter set") {
+        when {
+            function {
+                """
+                input[0] = "[A1-88/0]"
+                """
+            }
+        }
+        then {
+            assert function.success
+            def params = [design_mode: "partialcraft_redesign"]
+            new PartialCraftEngine(params, true).validateParams()
         }
     }
 }

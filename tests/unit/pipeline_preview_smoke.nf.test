@@ -5,6 +5,7 @@ nextflow_pipeline {
 
     name "Test pipeline -preview across all design_mode/monomer-binder combinations"
     script "main.nf"
+    config "./dummy_models.config"
     options "-preview"
 
     test("rfd_denovo monomer") {
@@ -25,6 +26,23 @@ nextflow_pipeline {
                 design_mode = "rfd_denovo"
                 design_length = "60-100"
                 input_pdb = "${projectDir}/benchmarkdata/5o45_pd-l1.pdb"
+            }
+        }
+        then {
+            assert workflow.success
+        }
+    }
+
+    test("rfd4_denovo binder co-design with refolding") {
+        when {
+            params {
+                design_mode = "rfd4_denovo"
+                design_length = "60-100"
+                input_pdb = "${projectDir}/benchmarkdata/5o45_pd-l1.pdb"
+                hotspot_residues = "A56,A115"
+                flexible_residues = "A17-20"
+                seqs_per_design = 1
+                pred_method = "boltz"
             }
         }
         then {

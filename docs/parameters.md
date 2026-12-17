@@ -12,9 +12,9 @@ These parameters are required for ProteinDJ and are used by every mode.
 
 | Parameter         | Default         | Description                                                                                                                                                                                                         |
 | ----------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `design_mode`     | null            | Pipeline mode. Choose from: `rfd_denovo`, `rfd_foldcond`, `rfd_motifscaff`, `rfd_partialdiff` (each automatically runs as monomer or binder design depending on `input_pdb`), `bindcraft_denovo`, `boltzgen_denovo`, or `boltzgen_motifscaff` |
-| `num_designs`     | 8               | Number of designs to generate using RFdiffusion or Bindcraft                                                                                                                                                        |
-| `seqs_per_design` | 8               | Number of sequences to generate per design                                                                                                                                                                          |
+| `design_mode`     | null            | Pipeline mode. Choose from: `rfd_denovo`, `rfd_foldcond`, `rfd_motifscaff`, `rfd_partialdiff`, `bindcraft_denovo`, `partialcraft_motifscaff`, `partialcraft_redesign`, `boltzgen_denovo`, `boltzgen_motifscaff`, or `rfd4_denovo` |
+| `num_designs`     | 8               | Number of designs to generate using RFdiffusion, BindCraft, PartialCraft, BoltzGen or RFD4                                                                                                                                                        |
+| `seqs_per_design` | 8               | Number of sequences to generate per design; must be 1 for RFD4                                                                                                                                                                          |
 | `out_dir`         | `./pdj_results` | Output directory for results. Existing results will be overwritten                                                                                                                                                  |
 
 ---
@@ -25,12 +25,12 @@ These parameters are used for some of the ProteinDJ modes.
 
 | Parameter                         | Default | Description                                                                                                                                                                                                                                                                                                                       | Required for Modes                                                                                                         |
 | --------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `design_length`                   | null    | Design length of binder or monomer. e.g. `'60'` or `'60-70'`. Pipeline will randomly sample different sizes between these values.                                                                                                                                                                                                 | `bindcraft_denovo`, `rfd_denovo`, `boltzgen_denovo`                                                                      |
-| `input_pdb`                       | null    | Path to input PDB file (e.g. target for binders, `'./target.pdb'`). Required for all binder modes.                                                                                                                                                                                                                                   | `bindcraft_denovo`, `boltzgen_motifscaff`, `rfd_motifscaff`, `rfd_partialdiff` |
-| `hotspot_residues`                | null    | Hotspot residues on target chain(s) for binder design. Comma-separated tokens, each a chain-qualified residue (`A56`), chain-qualified range (`A115-120`), or bare chain ID meaning the whole chain (`B`), e.g. `A56,A115-120,B`. A chain identifier is always required. Optional for `rfd_denovo`/`rfd_foldcond`, `bindcraft_denovo`, `boltzgen_denovo`/`boltzgen_motifscaff` binder design modes.                                                                                                                                                                                                                     |                                                                                                                            |
-| `motifscaff_spec`                   | null    | Chain A architecture spec: an ordered, comma-separated list of chain-A keep tokens (`A<start>-<end>`/`A<n>`) and insert tokens (bare `<n>`/`<min>-<max>`). Used by `boltzgen_motifscaff` and `rfd_motifscaff`.                                                                                                                                                                                                        |                                                                                                    |
-| `motifscaff_inpaint_seq`            | null    | Chain A residues, within those kept by `motifscaff_spec`, whose sequence is allowed to change while structure stays fixed/conditioned. Comma-separated e.g. `'A10-50,A60'`. Used by `boltzgen_motifscaff` and `rfd_motifscaff`.                                                                                                                                                                                                                                  |                                                                                                    |
-| `flexible_residues`               | null    | Residues whose structure should NOT be conditioned on, useful for disordered/flexible regions e.g. loops or IDPs. Comma-separated tokens, each a chain-qualified residue e.g. `'A16'`, a chain-qualified range e.g. `'B10-13'`, or a bare chain ID e.g. `'C'` meaning the whole chain. Used by `boltzgen_denovo`, `boltzgen_motifscaff`, `rfd_motifscaff`, `rfd_partialdiff`, and binder design with `rfd_denovo`/`rfd_foldcond`.                                                                                                              |                                                                                                    |
+| `design_length`                   | null    | Design length of binder or monomer. e.g. `'60'` or `'60-70'`. Pipeline will randomly sample different sizes between these values. Not used by the PartialCraft modes, where the binder length follows from `input_pdb`.                                                                                                                                                                                                 | `bindcraft_denovo`, `rfd_denovo`, `boltzgen_denovo`, `rfd4_denovo`                                                                      |
+| `input_pdb`                       | null    | Path to input PDB file (e.g. target for binders, `'./target.pdb'`). Required for all binder modes. For the PartialCraft modes the existing binder must be chain A and every other protein chain is the target.                                                                                                                                                                                                                                   | `bindcraft_denovo`, `partialcraft_motifscaff`, `partialcraft_redesign`, `boltzgen_motifscaff`, `rfd_motifscaff`, `rfd_partialdiff`, `rfd4_denovo` |
+| `hotspot_residues`                | null    | Hotspot residues on target chain(s) for binder design. Comma-separated tokens, each a chain-qualified residue (`A56`), chain-qualified range (`A115-120`), or bare chain ID meaning the whole chain (`B`), e.g. `A56,A115-120,B`. A chain identifier is always required. Optional for `rfd_denovo`/`rfd_foldcond`, `bindcraft_denovo`, `partialcraft_motifscaff`/`partialcraft_redesign`, `boltzgen_denovo`/`boltzgen_motifscaff`, `rfd4_denovo` binder design modes.                                                                                                                                                                                                                     |                                                                                                                            |
+| `motifscaff_spec`                   | null    | Chain A architecture spec: an ordered, comma-separated list of chain-A keep tokens (`A<start>-<end>`/`A<n>`) and insert tokens (bare `<n>`/`<min>-<max>`). Used by `boltzgen_motifscaff` and `rfd_motifscaff`, and required by `partialcraft_motifscaff`.                                                                                                                                                                                                     |                                                                                                    |
+| `motifscaff_inpaint_seq`            | null    | Chain A residues, within those kept by `motifscaff_spec`, whose sequence is allowed to change while structure stays fixed/conditioned. Comma-separated e.g. `'A10-50,A60'`. Used by `boltzgen_motifscaff` and `rfd_motifscaff`. Not supported by the PartialCraft modes.                                                                                                                                                                                                                                  |                                                                                                    |
+| `flexible_residues`               | null    | Residues whose structure should NOT be conditioned on, useful for disordered/flexible regions e.g. loops or IDPs. Comma-separated tokens, each a chain-qualified residue e.g. `'A16'`, a chain-qualified range e.g. `'B10-13'`, or a bare chain ID e.g. `'C'` meaning the whole chain. Used by `boltzgen_denovo`, `boltzgen_motifscaff`, `rfd_motifscaff`, `rfd_partialdiff`, and binder design with `rfd_denovo`/`rfd_foldcond`/`rfd4_denovo`. In RFD4 this leaves structure unconditioned while keeping target sequence fixed.                                                                                                              |                                                                                                    |
 | `rfd_foldcond_scaffold_dir`                | null    | Directory containing scaffold secondary structure and block adjacency files (e.g. `'./binderscaffolds/scaffolds_assorted'`). Required for fold conditioning modes.                                                                                                                                                                | `rfd_foldcond`                                                                                      |
 | `rfd_foldcond_mask_loops`                  | true    | Whether to ignore loops during scaffold secondary structure constraints. Optional for `rfd_foldcond` mode.                                                                                                                                                                                             |                                                                                                                            |
 | `rfd_motifscaff_length`                      | null    | Length of diffused chain during motif scaffolding, e.g. `100-100` or `100-120`. Optional for motif scaffolding mode `rfd_motifscaff`.                                                                                                                                                                   |                                                                                                                            |
@@ -62,27 +62,31 @@ These parameters are used for some of the ProteinDJ modes.
 
 #### Binder design
 
-| Parameter                       | rfd_denovo | rfd_foldcond | rfd_motifscaff | rfd_partialdiff | bindcraft_denovo | boltzgen_denovo | boltzgen_motifscaff |
-| -------------------------------- | ---------- | ------------ | --------------- | ---------------- | ----------------- | ----------------- | ------------------- |
-| design_length                    | Required   | -            | -               | -                 | Required           | Required           | -                   |
-| input_pdb                        | Required   | Required     | Required        | Required          | Required           | Required           | Required            |
-| hotspot_residues                 | _Optional_ | _Optional_   | -               | -                 | _Optional_         | _Optional_         | _Optional_          |
-| bc_chains                        | -          | -            | -               | -                 | _Optional_         | -                  | -                   |
-| bc_design_protocol               | -          | -            | -               | -                 | _Optional_         | -                  | -                   |
-| bc_template_protocol             | -          | -            | -               | -                 | _Optional_         | -                  | -                   |
-| bc_omit_AAs                      | -          | -            | -               | -                 | _Optional_         | -                  | -                   |
-| bc_fix_interface_residues        | -          | -            | -               | -                 | _Optional_         | -                  | -                   |
-| bc_advanced_json                 | -          | -            | -               | -                 | _Optional_         | -                  | -                   |
-| bg_not_binding_residues          | -          | -            | -               | -                 | -                  | _Optional_         | _Optional_          |
-| motifscaff_spec                    | -          | -            | _Optional_      | -                 | -                  | -                  | _Optional_          |
-| motifscaff_inpaint_seq             | -          | -            | _Optional_      | -                 | -                  | -                  | _Optional_          |
-| flexible_residues                | _Optional_ | _Optional_   | _Optional_      | _Optional_        | -                  | _Optional_         | _Optional_          |
-| rfd_foldcond_scaffold_dir                 | -          | Required     | -               | -                 | -                  | -                  | -                   |
-| rfd_foldcond_mask_loops                   | -          | _Optional_   | -               | -                 | -                  | -                  | -                   |
-| rfd_motifscaff_length                       | -          | -            | _Optional_      | -                 | -                  | -                  | -                   |
-| rfd_partialdiff_timesteps  | -          | -            | -               | Required          | -                  | -                  | -                   |
-| rfd_partialdiff_fixed_seq            | -          | -            | -               | _Optional_        | -                  | -                  | -                   |
-| rfd_partialdiff_spec                 | -          | -            | -               | _Optional_        | -                  | -                  | -                   |
+| Parameter                       | rfd_denovo | rfd_foldcond | rfd_motifscaff | rfd_partialdiff | rfd4_denovo | bindcraft_denovo | boltzgen_denovo | boltzgen_motifscaff | partialcraft_motifscaff | partialcraft_redesign |
+| -------------------------------- | ---------- | ------------ | --------------- | ---------------- | ----------- | ----------------- | ----------------- | ------------------- | ----------------------- | -------------------- |
+| design_length                    | Required   | -            | -               | -                 | Required    | Required          | Required          | - | - | - |
+| input_pdb                        | Required   | Required     | Required        | Required          | Required    | Required          | Required          | Required | Required | Required |
+| hotspot_residues                 | _Optional_ | _Optional_   | -               | -                 | _Optional_  | _Optional_        | _Optional_        | _Optional_ | _Optional_ | _Optional_ |
+| bc_chains                        | -          | -            | -               | -                 | -           | _Optional_        | -                  | - | - | - |
+| bc_design_protocol               | -          | -            | -               | -                 | -           | _Optional_        | -                  | - | - | - |
+| bc_template_protocol             | -          | -            | -               | -                 | -           | _Optional_        | -                  | - | - | - |
+| bc_omit_AAs                      | -          | -            | -               | -                 | -           | _Optional_        | -                  | - | - | - |
+| bc_fix_interface_residues        | -          | -            | -               | -                 | -           | _Optional_        | -                  | - | - | - |
+| bc_advanced_json                 | -          | -            | -               | -                 | -           | _Optional_        | -                  | - | - | - |
+| bg_not_binding_residues          | -          | -            | -               | -                 | -           | -                  | _Optional_        | _Optional_ | - | - |
+| motifscaff_spec                  | -          | -            | _Optional_      | -                 | -           | -                  | -                  | _Optional_ | Required | - |
+| motifscaff_inpaint_seq           | -          | -            | _Optional_      | -                 | -           | -                  | -                  | _Optional_ | - | - |
+| flexible_residues                | _Optional_ | _Optional_   | _Optional_      | _Optional_        | _Optional_  | -                  | _Optional_        | _Optional_ | - | - |
+| rfd_foldcond_scaffold_dir        | -          | Required     | -               | -                 | -           | -                  | -                  | - | - | - |
+| rfd_foldcond_mask_loops          | -          | _Optional_   | -               | -                 | -           | -                  | -                  | - | - | - |
+| rfd_motifscaff_length            | -          | -            | _Optional_      | -                 | -           | -                  | -                  | - | - | - |
+| rfd_partialdiff_timesteps        | -          | -            | -               | Required          | -           | -                  | -                  | - | - | - |
+| rfd_partialdiff_fixed_seq        | -          | -            | -               | _Optional_        | -           | -                  | -                  | - | - | - |
+| rfd_partialdiff_spec             | -          | -            | -               | _Optional_        | -           | -                  | -                  | - | - | - |
+| pc_loss_objective | - | - | - | - | - | - | - | - | _Optional_ | _Optional_ |
+| pc_omit_AAs | - | - | - | - | - | - | - | - | _Optional_ | _Optional_ |
+| pc_fix_interface_residues | - | - | - | - | - | - | - | - | _Optional_ | _Optional_ |
+| pc_advanced_json | - | - | - | - | - | - | - | - | _Optional_ | _Optional_ |
 
 ---
 
@@ -134,6 +138,29 @@ Advanced parameters to control the behaviour of BindCraft.
 
 ---
 
+## PartialCraft Advanced Parameters
+
+Advanced parameters to control the behaviour of PartialCraft, used by `partialcraft_motifscaff` and `partialcraft_redesign` (see the [PartialCraft design mode guide](modes.md#partialcraftdesign) for usage). The PartialCraft mode follows `design_mode`. The existing binder is always chain A of `input_pdb` and every other protein chain is the target.
+
+| Parameter                   | Default | Description | Modes |
+| --------------------------- | ------- | ----------- | ----- |
+| `pc_loss_objective`         | null    | Interface objective the hallucination trajectory is driven on: `'iptm'`, `'ipsae'` or `'actifptm'`. If null, `'iptm'` is used, as in BindCraft. | both |
+| `pc_omit_AAs`               | `'C'`   | Residue types to avoid during sequence design (comma separated list, one letter case-insensitive) e.g. `'C,H'`. | both |
+| `pc_fix_interface_residues` | true    | Whether to hold the interface residues of the binder designed by PartialCraft during the subsequent sequence design stage. The residues kept by `motifscaff_spec` are always held, so this only adds the interface. | both |
+| `pc_advanced_json`          | null    | Path to a custom advanced settings json file. Not recommended unless you know what you are doing. If null, both `partialcraft_motifscaff` and `partialcraft_redesign` use `lib/bindcraft/settings_advanced/partial_design_4stage_noMPNN.json`. | both |
+
+---
+
+## RFD4-Proteina Parameters
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `rfd4_models` | `${projectDir}/models/rfd4` | Directory containing `config.json` and `model.safetensors`, populated by `scripts/download_models.sh` and mounted into the RFD4 container. |
+| `rfd4_triton_cache` | `$HOME/.cache/proteindj/rfd4` | Persistent cache shared by RFD4 tasks for cuEquivariance tuning data and compiled Triton kernels. The directory is created automatically and mounted into the container. Set to `null` to store the cache in each task's work directory. |
+| `rfd4_inference_batch_size` | 1 | Designs sampled simultaneously by RFD4 within each GPU task; capped at the number of designs allocated to that task. |
+
+See the [RFD4 design mode guide](modes.md#rfd4design) for usage.
+
 ## BoltzGen Advanced Parameters
 
 Advanced parameters to control the behaviour of BoltzGen (see [BoltzGen Design mode guide](modes.md#boltzgendesign) for detailed usage examples).
@@ -141,6 +168,7 @@ Advanced parameters to control the behaviour of BoltzGen (see [BoltzGen Design m
 | Parameter                  | Default | Description                                                                                                                                                                                                                                                                                                                                                                                                             | Applies to        |
 | --------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
 | `bg_not_binding_residues`   | null    | Target residues the binder should NOT contact. Comma-separated tokens, each a chain-qualified residue e.g. `'A200'`, a chain-qualified range e.g. `'A210-215'`, or a bare chain ID e.g. `'B'` meaning the whole chain.                                                                                | `boltzgen_denovo`, `boltzgen_motifscaff` |
+| `bg_use_kernels`            | `'auto'` | Whether BoltzGen uses its cuEquivariance GPU kernels. `'auto'` uses them if the GPU compute capability is >= 8, `'true'` forces them on and `'false'` disables them. Set to `'false'` on AMD/ROCm GPUs, where the kernels are unavailable. | `boltzgen_denovo`, `boltzgen_motifscaff` |
 
 ---
 
@@ -191,10 +219,10 @@ Advanced parameters to control the behaviour of Full-Atom MPNN
 | `boltz_diffusion_samples`  | 1       | Number of diffusion samples in Boltz-2 predictions.                                                                                                                                  |
 | `boltz_sampling_steps`     | 200     | Number of sampling steps in Boltz-2 predictions.                                                                                                                                     |
 | `boltz_use_potentials`     | false   | Use physics-based potentials during inference to improve physical plausibility of predictions (also known as Boltz-2x). Increases prediction time.                                   |
-| `boltz_use_templates`      | true    | Enable template-guided structure prediction. In binder modes, the target (chain B) is used as template, similar to AlphaFold2 Initial-Guess. In monomer modes, chain A is templated. |
+| `boltz_use_templates`      | true    | Enable template-guided structure prediction. In binder modes, the target (chain B) is used as template, similar to AlphaFold2 Initial-Guess. In monomer modes, chain A is templated, but only the residues kept fixed during fold design; designed residues are left out of the template so they do not bias the prediction. If every residue was designed, no template is used. |
 | `boltz_template_force`     | false   | Enforce template structure with potential during prediction. Requires `boltz_use_templates = true`.                                                                                  |
 | `boltz_template_threshold` | null    | Distance threshold in Angstroms for template deviation. If specified with `boltz_template_force = true`, constrains prediction near template.                                        |
-| `boltz_input_msa` | null | Path to a multiple sequence alignment (.a3m format) for the input PDB. For binder modes, MSA is applied to chain B (target), and for monomer modes, MSA is applied to chain A. MSA must match entire sequence of chain or will be ignored by Boltz. It will also be ignored if there are multiple target chains. If null, single-sequence mode is used (msa: empty in YAML). e.g. 'lib/pdl1_msa.a3m' |
+| `boltz_input_msa` | null | Comma-separated list of one-or-more multiple sequence alignment files (.a3m format) for the input PDB. For binder modes, applied to all non-binder (target) chain(s): a single file is applied to all target chains (e.g. an identical-sequence multi-chain target), or multiple files are matched positionally one-per-chain in chain order. For monomer modes, applied to chain A. MSA must match entire sequence of each chain it is applied to or will be ignored by Boltz for that chain. If null, single-sequence mode is used (msa: empty in YAML). e.g. 'lib/pdl1_msa.a3m' or 'lib/chainB_msa.a3m,lib/chainC_msa.a3m' |
 | `boltz_extra_config`       | null    | Additional raw parameters for Boltz-2 predictions. e.g. '--msa_pairing_strategy complete'                                                                                            |
 | `boltz_predict_unbound_binder` | false | Also predict the binder alone (no target) as a target-free monomer prediction with Boltz-2, to check whether the binder folds consistently to the design in the absence of the target. Binder design modes only. Runs as a pure single-sequence prediction (no template, no MSA). |
 
@@ -289,6 +317,7 @@ Boltz-2 Filtering Parameters.
 | Parameter                   | Description                                                                                       |
 | --------------------------- | ------------------------------------------------------------------------------------------------- |
 | `boltz_max_rmsd_overall`    | Max C-alpha RMSD between all chains of Boltz-2 prediction and input design                        |
+| `boltz_max_rmsd_designed`   | Max C-alpha RMSD of the designed residues between Boltz-2 prediction and input design, after aligning the whole monomer. Monomer modes only. |
 | `boltz_max_rmsd_binder`     | Max C-alpha RMSD between binder chains of Boltz-2 prediction and input design. Binder modes only. |
 | `boltz_max_rmsd_target`     | Max C-alpha RMSD between target chains of Boltz-2 prediction and input design. Binder modes only. |
 | `boltz_min_conf_score`      | Minimum confidence score of the prediction                                                        |
@@ -301,6 +330,7 @@ Boltz-2 Filtering Parameters.
 | `boltz_min_ptm_target`      | Minimum predicted template modelling score of the target chain. Binder modes only.                |
 | `boltz_min_iptm`   | Minimum predicted template modelling score of the prediction interface                            |
 | `boltz_min_plddt`           | Minimum pLDDT score of the prediction                                                             |
+| `boltz_min_plddt_designed`  | Minimum mean pLDDT score of the designed residues. Monomer modes only.                            |
 | `boltz_min_iplddt` | Minimum pLDDT score of the prediction interface                                                   |
 | `boltz_max_pde`             | Maximum predicted distance error of the prediction                                                |
 | `boltz_max_ipde`   | Maximum predicted distance error for the prediction interface                                     |

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bindsweeper"
-version = "3.0.2" 
+version = "3.1.0" 
 authors = [
     { name = "Dylan Silke", email = "silke.dy@wehi.edu.au"},
     { name = "Josh Hardy", email = "hardy.j@wehi.edu.au"}
@@ -33,7 +33,7 @@ test = [
 ]
 
 [project.urls]
-"Repository" = "https://github.com/PapenfussLab/proteindj.git"
+"Repository" = "https://github.com/HardyLaboratory/proteindj.git"
 
 [project.scripts]
 bindsweeper = "bindsweeper.cli:cli"

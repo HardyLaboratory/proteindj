@@ -80,22 +80,22 @@ with these hard requirements:
   in the same upstream repo) and binds the externally-downloaded weights directory:
   ```groovy
   withLabel: MPNN {
-      container = "${params.container_registry}/dl_binder_design:${params.container_version}"
-      containerOptions = """--nv \
+      container = "${params.container_registry}/proteindj-dl_binder_design:${params.container_version}-${params.gpu_backend}"
+      containerOptions = """${params.gpu_backend == 'rocm' ? '--rocm' : '--nv'} \
           --bind ${params.mpnn_models}:/ProteinMPNN/ \
           --bind ${projectDir}/scripts:/scripts \
           --bind ${projectDir} \
           """
   }
   ```
-- FAMPNN has its own dedicated container/def file
-  ([apptainer/fampnn.def](../apptainer/fampnn.def)) with model weights **baked into the container
+- FAMPNN has its own dedicated container
+  ([docker/Dockerfile.fampnn.dockerfile](../docker/Dockerfile.fampnn.dockerfile)) with model weights **baked into the container
   image** at a fixed path (`/app/fampnn/weights/fampnn_0_3.pt`) rather than bind-mounted — so there
   is no `fampnn_models` param at all:
   ```groovy
   withLabel: FAMPNN {
-      container = "${params.container_registry}/fampnn:${params.container_version}"
-      containerOptions = """--nv \
+      container = "${params.container_registry}/proteindj-fampnn:${params.container_version}-${params.gpu_backend}"
+      containerOptions = """${params.gpu_backend == 'rocm' ? '--rocm' : '--nv'} \
           --bind ${projectDir}/scripts:/scripts \
           --bind ${projectDir} \
           """
@@ -208,23 +208,25 @@ inventing a new one, to avoid the two lists drifting apart.
 A new tool's params must be threaded through the same places as a new fold-design tool, but note
 one difference: **sequence design params are not split per-mode-schema-file** the way fold design
 params are, because `seq_method` is orthogonal to `design_mode` — `mpnn_*`/`fampnn_*` params
-appear identically in *every* mode's schema/CSV column (see
-[schemas/mode_parameters.csv](../schemas/mode_parameters.csv) rows 40-52, where `mpnn_*`/`fampnn_*`
-appear in every mode column) rather than being mode-specific.
+appear identically in *every* mode's YAML file (see the `mpnn_*`/`fampnn_*` keys in
+[schemas/mode_parameters/](../schemas/mode_parameters), which appear in every mode's
+`other_parameters:` list to keep the main schema's default) rather than being mode-specific.
 
 1. **[nextflow.config](../nextflow.config)** — declare params with defaults + doc comments under a
    `//// <TOOL> ADVANCED PARAMETERS ////` section (see `mpnn_omitAAs`, `mpnn_temperature`, ...,
    `fampnn_psce_threshold`, `fampnn_exclude_cys`, ...). Also add the score-threshold param used by
    `FilterSeq` (`mpnn_max_score`, `fampnn_max_psce` — declared in the Filtering Parameters section,
    see [docs/parameters.md](parameters.md) `## Sequence Filtering Parameters`).
-2. **[schemas/mode_parameters.csv](../schemas/mode_parameters.csv)** — add new rows (not columns —
-   sequence-design tool params apply identically across all mode columns) for every new `x_*` param.
+2. **[schemas/mode_parameters/](../schemas/mode_parameters)** — add the new `x_*` param name to
+   the `other_parameters:` list (or to `overrides:` with a value, if a mode needs its default
+   overridden) in *every* mode's YAML file — sequence-design tool params apply identically across
+   all modes.
 3. **Every `schemas/nextflow_schema_<mode>.json` file** — since `seq_method` applies to all modes,
    a new tool's params need to be added, under their own `<tool>_advanced_parameters` group, to
    *every* per-mode schema file (contrast with a new fold-design tool, which only needs its own new
    `schemas/nextflow_schema_<mode>.json` file). Don't hand-edit these — run
    `./scripts/regenerate_schemas.sh` from the repo root after updating `nextflow_schema.json` and
-   `mode_parameters.csv`; it regenerates every per-mode schema plus bindsweeper's
+   `schemas/mode_parameters/`; it regenerates every per-mode schema plus bindsweeper's
    `binder_schema.json` in one step.
 4. **[docs/parameters.md](parameters.md)** — add a `## <Tool> Advanced Parameters` table (see the
    existing `## ProteinMPNN-OpenMMRelax Advanced Parameters` / `## Full-Atom MPNN (FAMPNN) Advanced
@@ -267,12 +269,13 @@ Use MPNN (simple, backbone-only) and FAMPNN (side-chain-aware, needs an extra pr
 two templates. Concretely, to add tool `X` (prefix `x_`) as a new `seq_method` value (e.g. `'x'`):
 
 1. **Container**
-   - [ ] Add `apptainer/x.def` (or Dockerfile) building the tool + a way to invoke it headlessly/CLI.
+   - [ ] Add `docker/Dockerfile.x.dockerfile` building the tool + a way to invoke it headlessly/CLI.
    - [ ] Add a `withLabel: X { container = ...; containerOptions = ... }` block to
      [nextflow.config](../nextflow.config)'s `process {}` scope. Decide whether model weights are
      bind-mounted (add an `x_models` param, like `mpnn_models`) or baked into the container image
      (like FAMPNN's weights) based on size/update frequency.
-   - [ ] Add build/download entries to `apptainer/build_containers.sh` / `download_containers.sh`.
+   - [ ] Register the tool in `docker/docker-bake.hcl` and add a smoke test, following
+     [adding_a_new_container.md](adding_a_new_container.md).
 
 2. **Nextflow module** (`modules/x.nf`)
    - [ ] `PrepX` (CPU, `python_tools` label): translate the input `fold_N.pdb`/`fold_N.json` pairs
@@ -306,8 +309,9 @@ two templates. Concretely, to add tool `X` (prefix `x_`) as a new `seq_method` v
    - [ ] Add `x_*` params (with default values and doc comments) to [nextflow.config](../nextflow.config)
      under a `//// X ADVANCED PARAMETERS ////` section, plus an `x_max_score`-style threshold param
      in the Filtering Parameters section.
-   - [ ] Add new **rows** (not new columns) to [schemas/mode_parameters.csv](../schemas/mode_parameters.csv)
-     for every new `x_*` param, since sequence design params apply to every mode.
+   - [ ] Add the new `x_*` param name to the `other_parameters:` list in **every** mode's file
+     under [schemas/mode_parameters/](../schemas/mode_parameters), since sequence design params
+     apply to every mode.
    - [ ] Run `./scripts/regenerate_schemas.sh` to add the new params, under an
      `x_advanced_parameters` group, to **every** `schemas/nextflow_schema_<mode>.json` file (there
      is one per `design_mode`, not per `seq_method`).

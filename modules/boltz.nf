@@ -3,9 +3,10 @@ process PrepBoltz {
 
     input:
     path pdb_files
-    path msa_file, stageAs: 'target_msa.a3m'
+    path msa_files
     val(is_binder_mode)
     val(binder_only)
+    path fold_jsons, stageAs: 'fold_jsons/*'
 
     output:
     path ("output/*.yaml"), emit: yamls
@@ -13,19 +14,27 @@ process PrepBoltz {
     path ("output/*.a3m"), emit: msa_file, optional: true
 
     script:
-    // Determine template chain based on auto-detected binder/monomer status
-    def templateChain = is_binder_mode ? 'B' : 'A'
-    
-    // Determine MSA chain based on design mode (same as template chain)
-    def msaChain = templateChain
-    
+    // Binder mode templates/MSAs ALL target chain(s) (every chain except binder chain A,
+    // however many there are); monomer mode templates/MSAs the sole chain A.
+    def templateChainParam = is_binder_mode ? "--template-exclude-chain A" : "--template-chain A"
+    def msaChainParam = is_binder_mode ? "--msa-exclude-chain A" : "--msa-chain A"
+
     // Build template parameters if enabled (unbound/binder-only prediction never uses templates)
-    def templateParams = (params.boltz_use_templates && !binder_only) ? "--use-template --template-chain ${templateChain}" : ""
+    def templateParams = (params.boltz_use_templates && !binder_only) ? "--use-template ${templateChainParam}" : ""
     def templateForceParam = (params.boltz_use_templates && !binder_only && params.boltz_template_force) ? "--template-force" : ""
     def templateThresholdParam = (params.boltz_use_templates && !binder_only && params.boltz_template_threshold) ? "--template-threshold ${params.boltz_template_threshold}" : ""
     
-    // Build MSA parameter if provided (unbound/binder-only prediction never uses an MSA)
-    def msaParam = (params.boltz_input_msa && !binder_only) ? "--msa-file target_msa.a3m --msa-chain ${msaChain}" : ""
+    // In monomer mode only residues kept fixed during fold design are templated (using the fold design
+    // JSONs), so that designed residues do not bias the prediction. Without JSONs the whole chain is templated.
+    def foldJsonParam = (params.boltz_use_templates && !binder_only && !is_binder_mode) ? "--fold-json-dir fold_jsons" : ""
+
+    // msa_files may contain the NO_FILE sentinel (when boltz_input_msa is unset) or one-or-more
+    // real .a3m files (one per target chain, matched positionally in chain order; a single file
+    // is broadcast to all target chains). Filter the sentinel out and build a comma-separated
+    // --msa-files argument from the real staged filenames (unbound/binder-only prediction never
+    // uses an MSA).
+    def realMsaFiles = msa_files instanceof List ? msa_files.findAll { it.name != 'NO_FILE' } : (msa_files.name != 'NO_FILE' ? [msa_files] : [])
+    def msaParam = (realMsaFiles && !binder_only) ? "--msa-files ${realMsaFiles.collect { it.name }.join(',')} ${msaChainParam}" : ""
 
     // Restrict the YAML to just the binder chain (A) for a target-free unbound prediction
     def binderOnlyParam = binder_only ? "--binder-only-chain A" : ""
@@ -38,6 +47,7 @@ process PrepBoltz {
         ${templateParams} \
         ${templateForceParam} \
         ${templateThresholdParam} \
+        ${foldJsonParam} \
         ${msaParam} \
         ${binderOnlyParam}
     """
@@ -65,6 +75,7 @@ process RunBoltz {
         export NUMBA_CACHE_DIR=tmp
         export XDG_CONFIG_HOME=tmp
         export TRITON_CACHE_DIR=tmp
+        export CUEQ_TRITON_CACHE_DIR=tmp
         export HOME=tmp
         
         mkdir yamls
@@ -80,6 +91,7 @@ process RunBoltz {
             --sampling_steps ${params.boltz_sampling_steps} \
             ${params.boltz_use_potentials ? '--use_potentials' : ''} \
             --cache /boltzcache \
+            ${params.gpu_backend == 'rocm' && !(params.boltz_extra_config ?: '').contains('--no_kernels') ? '--no_kernels' : ''} \
             ${params.boltz_extra_config ? params.boltz_extra_config : ''} \
             2>&1 | tee boltz_${batch_id}.log
     
@@ -148,6 +160,7 @@ process AlignBoltz {
     tuple path(pdb_files), path(json_files)
     path designs
     val design_type
+    path fold_jsons, stageAs: 'fold_jsons/*'
 
     output:
     tuple path("aligned/*.pdb"), path("aligned/*.json"), emit: pdbs_jsons
@@ -158,6 +171,9 @@ process AlignBoltz {
 
     def num_processes = task.cpus - 1
 
+    // Fold design JSONs identify the designed residues for monomer-only designed residue metrics
+    def foldJsonParam = design_type == 'monomer' ? "--fold_json_dir fold_jsons" : ""
+
     """
     # Script to align predictions to designs and calculate RMSD
     # Also, extracts and renames metadata from json files (includes interface metrics from AnalyseBoltz)
@@ -166,6 +182,7 @@ process AlignBoltz {
         --boltz_dir ./ \
         --output_dir aligned \
         --design_type ${design_type} \
+        ${foldJsonParam} \
         --ncpus ${num_processes} \
         2>&1 | tee alignment_${task.index}.log
     

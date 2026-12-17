@@ -12,9 +12,11 @@ ProteinDJ is a Nextflow pipeline for protein design that installs and utilises m
 - BioPython (from https://biopython.org/)
 - Boltz-2 (from https://github.com/jwohlwend/boltz)
 - BoltzGen (from https://github.com/HannesStark/boltzgen)
+- RFD4-Proteina (from https://github.com/RosettaCommons/RFD4-Proteina)
 - Full-Atom MPNN (from https://github.com/richardshuai/fampnn)
 - HyperMPNN (from https://github.com/meilerlab/HyperMPNN)
 - OpenMM (from https://openmm.org/) and PDBFixer (from https://github.com/openmm/pdbfixer)
+- PartialCraft (from https://github.com/HardyLaboratory/PartialCraft)
 - PRODIGY (from https://github.com/haddocking/prodigy)
 - ProteinMPNN-FastRelax (from https://github.com/nrbennet/dl_binder_design)
 - RFdiffusion (from https://github.com/RosettaCommons/RFdiffusion)
@@ -50,23 +52,23 @@ ProteinDJ requires that [Apptainer](https://apptainer.org/docs/admin/main/instal
 First, clone the repo for ProteinDJ:
 
 ```
-git clone https://github.com/PapenfussLab/proteindj
+git clone https://github.com/HardyLaboratory/proteindj
 cd proteindj
 ```
 
-Next, download the models for AF2, Boltz, RFdiffusion etc. (~16 GB) using the download script . This may take a while depending on your internet connection. Note that this only needs to be done once on a cluster as long as the files and containers are in a location that can be accessed by all users (see [Installation Guide](docs/installation.md) for more details):
+Next, download the models for AF2, Boltz, RFdiffusion, RFD4 etc. (~18 GB) using the download script. This may take a while depending on your internet connection. Note that this only needs to be done once on a cluster as long as the files and containers are in a location that can be accessed by all users (see [Installation Guide](docs/installation.md) for more details):
 
 ```
 bash scripts/download_models.sh
 ```
 
-Apptainer will automatically fetch containers as needed during the Nextflow run and cache them locally to the location specified by the environment variable `NXF_APPTAINER_CACHEDIR`. If you would like to build containers locally, you can follow our [Installation Guide](docs/installation.md).
+Apptainer will automatically fetch the containers as needed during the Nextflow run (pulled from the GitHub Container Registry and cached to `apptainer.cacheDir`, or `NXF_APPTAINER_CACHEDIR`). Images are published for NVIDIA GPUs (`--gpu_backend cuda`, the default) and AMD GPUs (`--gpu_backend rocm`). On a shared cluster, an administrator can pre-pull them once with `scripts/pull_containers.sh`. See the [Installation Guide](docs/installation.md) for details, including how to build your own containers.
 
 ## Using ProteinDJ <a name="execution"></a>
 
 The ProteinDJ consists of four stages:
 
-1. Fold Design - Using RFdiffusion, BindCraft, or BoltzGen
+1. Fold Design - Using RFdiffusion, BindCraft, PartialCraft, BoltzGen, or RFD4-Proteina
 2. Sequence Design - Using ProteinMPNN or Full-Atom MPNN
 3. Structure Prediction - Using AlphaFold2 Initial Guess, Boltz-2, or both sequentially
 4. Analysis and Reporting - Using a combination of tools including PDBFixer/OpenMM, arpeggia, PRODIGY, and BioPython
@@ -80,8 +82,11 @@ Due to the creative nature of protein design and the complexity of RFdiffusion t
 - **rfd_motifscaff** – inpainting/extension of input monomers, or diffusion of binding motifs in input scaffolds / diffusion of binding motifs in scaffolds
 - **rfd_partialdiff** – partial diffusion of an input monomer or binder
 - **bindcraft_denovo** - hallucination of new binders using BindCraft
+- **partialcraft_motifscaff** – hold chosen residues of an existing binder, and rebuild and resize the rest by partial hallucination with PartialCraft
+- **partialcraft_redesign** – redesign an existing binder by hallucination from its fold with PartialCraft
 - **boltzgen_denovo** – generative design of new binders against a target using BoltzGen
 - **boltzgen_motifscaff** – redesign/rediffusion of an existing binder using BoltzGen
+- **rfd4_denovo** – co-design a binder's sequence and structure with RFD4-Proteina, then refold it with AF2 or Boltz-2
 
 <img src="img/modes_overview.png" height="720">
 
@@ -89,9 +94,9 @@ All the settings and parameters for ProteinDJ can be found in the `nextflow.conf
 
 | Parameter         | Example Value      | Description                                                                                                                                                                                     |
 | ----------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `design_mode`        | `'rfd_denovo'` | Pipeline mode. Choose from 'rfd_denovo', 'rfd_foldcond', 'rfd_motifscaff', 'rfd_partialdiff', 'bindcraft_denovo', 'boltzgen_denovo', or 'boltzgen_motifscaff'. Each automatically runs as monomer or binder design depending on inputs. |
-| `num_designs` | `8`                | Number of designs to generate using BindCraft, BoltzGen, or RFdiffusion.                                                                                                                                                |
-| `seqs_per_design` | `8`                | Number of sequences to generate per design.                                                                                                                                         |
+| `design_mode`        | `'rfd_denovo'` | Pipeline mode. Choose from 'rfd_denovo', 'rfd_foldcond', 'rfd_motifscaff', 'rfd_partialdiff', 'bindcraft_denovo', 'partialcraft_motifscaff', 'partialcraft_redesign', 'boltzgen_denovo', 'boltzgen_motifscaff', or 'rfd4_denovo'. |
+| `num_designs` | `8`                | Number of designs to generate using BindCraft, PartialCraft, BoltzGen, or RFdiffusion.                                                                                                                                                |
+| `seqs_per_design` | `8`                | Number of sequences to generate per design; set to 1 for RFD4.                                                                                                                                         |
 | `out_dir`         | `'./pdj_results'`  | Output directory for results. Existing results in this directory will be overwritten.                                                                                                           |
 
 If a parameter has a prefix, it indicates that it is specific to an underlying program e.g. 'bg_' for BoltzGen. Other parameters are shared by multiple programs `input_pdb`, `hotspot_residues` etc. You can find a detailed description of all ProteinDJ parameters [here](docs/parameters.md).
@@ -219,7 +224,7 @@ We have designed ProteinDJ to be compatible with the [Seqera platform](https://s
 
 `Unknown variable 'metadata_ch_fold'` - We are using topic channels for metadata, and this feature is only available in Nextflow v24.04 and above. This error occurs with earlier versions of Nextflow.
 
-`FATAL:   While pulling image from oci registry: error fetching image to cache: unable to Download Image: error writing layer: stream error: stream ID 1; PROTOCOL_ERROR; received from peer` - Downloading large containers can sometimes fail from the GitHub Container Registry (GHCR), due to timeout or protocol errors. Try increasing `apptainer.pullTimeout` in nextflow.config or changing protocol e.g. `export GODEBUG=http2client=0`
+`FATAL:   While pulling image from oci registry: error fetching image to cache: unable to Download Image: error writing layer: stream error: stream ID 1; PROTOCOL_ERROR; received from peer` - Downloading large containers can sometimes fail from the container registry, due to timeout or protocol errors. Try increasing `apptainer.pullTimeout` in nextflow.config or changing protocol e.g. `export GODEBUG=http2client=0`. See the [Installation Guide](docs/installation.md#step-4-containers).
 
 ### Data used for benchmarking <a name="append-bench"></a>
 
@@ -258,6 +263,8 @@ HyperMPNN - Ertelt, M., Schlegel, P., Beining, M. et al. HyperMPNN-A general str
 iPSAE score scripts - Digital Biotechnology Lab. (2025). Overath, M. D., Rygaard, A., Jacobsen, C. P., Brasas, V., Morell, O., Sormanni, P., & Jenkins, T. P. (2025). Predicting Experimental Success in De Novo Binder Design: A Meta-Analysis of 3,766 Experimentally Characterised Binders. bioRxiv. https://doi.org/10.1101/2025.08.14.670059v1
 
 OpenMM and PDBFixer - Eastman, P., Swails, J., Chodera, J.D. et al. OpenMM 7: Rapid development of high performance algorithms for molecular dynamics. PLOS Comput Biol 13(7), e1005659 (2017). https://doi.org/10.1371/journal.pcbi.1005659
+
+PartialCraft - Silke, B., Silke, D., Lucet, I., Silke, J., Williams, S., Hardy, J.M. Partial and modular design of protein binders with PartialCraft. bioRxiv (2026). https://doi.org/10.64898/2026.12.07.771309. Please also cite BindCraft.
 
 PRODIGY - Xue, L.C., Rodrigues, J.P., Kastritis, P.L., Bonvin, A.M.J.J., Vangone, A. PRODIGY: a web server for predicting the binding affinity of protein-protein complexes. Bioinformatics 32(23), 3676-3678 (2016). https://doi.org/10.1093/bioinformatics/btw514
 ProteinMPNN - Dauparas, J., et al. Robust deep learning–based protein sequence design using ProteinMPNN. Science 378, 49-56 (2022). https://doi.org/10.1126/science.add2187

@@ -9,11 +9,27 @@ from Bio.PDB.Model import Model as PDBModel
 from Bio.PDB.Structure import Structure as PDBStructure
 import yaml
 
+from fold_masks import find_fold_json, load_fixed_mask
+
 
 class ChainSelect(Select):
-    """Select all atoms (used for clean PDB writing)."""
+    """Select all atoms (used for clean PDB writing), except residues tagged as not templatable."""
     def accept_residue(self, residue):
-        return 1
+        return 1 if residue.xtra.get('templatable', True) else 0
+
+
+def tag_templatable_residues(structure, fixed_mask):
+    """
+    Tag each standard residue (in PDB order) with xtra['templatable'] = fixed_mask[i].
+
+    Returns False, tagging nothing, if the mask length does not match the number of residues.
+    """
+    residues = [r for chain in structure[0] for r in chain if r.id[0] == ' ']
+    if len(residues) != len(fixed_mask):
+        return False
+    for residue, fixed in zip(residues, fixed_mask):
+        residue.xtra['templatable'] = fixed
+    return True
 
 
 def get_available_chain_ids(used_ids):
@@ -63,29 +79,49 @@ def split_structure_chains(structure, max_break_distance=3.0):
     return new_structure, chain_id_map
 
 
-def add_seqres_to_pdb(input_pdb, output_pdb, max_break_distance=3.0):
+def add_seqres_to_pdb(input_pdb, output_pdb, max_break_distance=3.0, fixed_mask=None):
     """
     Add SEQRES records to a PDB file. Chains with peptide bond breaks
     (C→N > max_break_distance Å) are split into separate chains before writing.
+
+    If fixed_mask is given, only residues with a True value (sequence fixed during design) keep
+    their ATOM records. Designed residues stay in SEQRES, so Boltz still aligns the full-length
+    sequence but treats them as unresolved, i.e. no template coordinates are provided for them.
 
     Args:
         input_pdb: Path to input PDB file
         output_pdb: Path to output PDB file with SEQRES records
         max_break_distance: Maximum C→N distance (Å) to consider a chain break
+        fixed_mask: Optional list of booleans (one per residue in PDB order), True = keep as template
+
+    Returns:
+        list of (split) chain IDs written to the output PDB
     """
     parser = PDBParser(QUIET=True)
     structure = parser.get_structure('structure', input_pdb)
+
+    # Tag before splitting so chain breaks are still detected on the complete structure
+    if fixed_mask is not None and not tag_templatable_residues(structure, fixed_mask):
+        print(f'  WARNING: fold mask length ({len(fixed_mask)}) does not match the residues in '
+              f'{os.path.basename(str(input_pdb))}; templating all residues')
 
     new_structure, _ = split_structure_chains(structure, max_break_distance)
 
     # Build chain sequences (3-letter codes) from the new split structure
     chain_sequences = {}
+    templated_chains = []
     for model in new_structure:
         for chain in model:
             seq = [r.resname for r in chain if r.id[0] == ' ']
             if seq:
                 chain_sequences[chain.id] = seq
+            if any(r.xtra.get('templatable', True) for r in chain):
+                templated_chains.append(chain.id)
         break
+
+    if fixed_mask is not None:
+        # Chains without any templated residue would be SEQRES-only entries, so leave them out
+        chain_sequences = {c: seq for c, seq in chain_sequences.items() if c in templated_chains}
 
     with open(output_pdb, 'w') as out_file:
         # Write SEQRES records
@@ -108,16 +144,27 @@ def add_seqres_to_pdb(input_pdb, output_pdb, max_break_distance=3.0):
 
         out_file.write('END\n')
 
+    return templated_chains
 
-def extract_sequences(pdb_path, msa_file=None, msa_chain=None, max_break_distance=3.0):
+
+def extract_sequences(pdb_path, msa_files=None, msa_chain=None, msa_exclude_chain=None, max_break_distance=3.0):
     """
     Extract sequences from a PDB file, splitting chains at peptide bond breaks
     (C→N > max_break_distance Å).
 
     Args:
         pdb_path: Path to PDB file
-        msa_file: Optional path to .a3m MSA file
-        msa_chain: Chain ID to apply MSA to (default None applies to all)
+        msa_files: Optional ordered list of .a3m MSA file paths to apply to the chain(s)
+                   selected by msa_chain/msa_exclude_chain, matched positionally (one file
+                   per chain, in chain order). If a single file is given but multiple chains
+                   are selected, it is applied to all of them (e.g. an identical-sequence
+                   multi-chain target). If more/fewer files than selected chains are given,
+                   they are matched positionally and the rest are left without an MSA.
+        msa_chain: Chain ID to apply MSA to (default None applies to all, unless
+                   msa_exclude_chain is set)
+        msa_exclude_chain: If set, apply MSA to every chain except this one (e.g. binder
+                           mode: exclude the binder chain so all target chain(s) get the
+                           MSA, however many there are). Takes precedence over msa_chain.
         max_break_distance: Maximum C→N distance (Å) to consider a chain break
 
     Returns:
@@ -132,6 +179,28 @@ def extract_sequences(pdb_path, msa_file=None, msa_chain=None, max_break_distanc
     used_ids = set(chain.id for model in structure for chain in model)
     available = iter(get_available_chain_ids(used_ids))
 
+    # Resolve which original chain(s) get an MSA, and which file goes to which chain
+    all_chain_ids = [chain.id for chain in structure[0]]
+    if msa_exclude_chain is not None:
+        eligible_ids = [cid for cid in all_chain_ids if cid != msa_exclude_chain]
+    elif msa_chain is not None:
+        eligible_ids = [msa_chain] if msa_chain in all_chain_ids else []
+    else:
+        eligible_ids = []
+
+    chain_msa_map = {}
+    if msa_files:
+        if len(msa_files) == 1:
+            for cid in eligible_ids:
+                chain_msa_map[cid] = msa_files[0]
+        else:
+            if len(msa_files) != len(eligible_ids):
+                print(f'WARNING: {len(msa_files)} MSA file(s) provided but {len(eligible_ids)} '
+                      f'target chain(s) found in {os.path.basename(pdb_path)}; matching '
+                      f'positionally, extra file(s)/chain(s) will be unmatched.')
+            for cid, msa_path in zip(eligible_ids, msa_files):
+                chain_msa_map[cid] = msa_path
+
     sequences = []
     chain_id_map = {}
 
@@ -144,12 +213,10 @@ def extract_sequences(pdb_path, msa_file=None, msa_chain=None, max_break_distanc
                 continue
 
             if len(peptides) == 1:
-                # No breaks: original behaviour, MSA applies if chain matches
+                # No breaks: original behaviour, MSA applies if chain was matched to a file
+                msa_path = chain_msa_map.get(chain.id)
                 seq = str(peptides[0].get_sequence())
-                if msa_file and (msa_chain is None or chain.id == msa_chain):
-                    msa_value = os.path.basename(msa_file)
-                else:
-                    msa_value = 'empty'
+                msa_value = os.path.basename(msa_path) if msa_path else 'empty'
                 sequences.append({'id': chain.id, 'sequence': seq, 'msa': msa_value})
                 chain_id_map[chain.id] = [chain.id]
             else:
@@ -212,8 +279,9 @@ def generate_yaml_config(sequences, use_template=False, pdb_filename=None,
 
 
 def process_pdb_files(input_dir, output_dir, use_template=False, template_chain='B',
-                      template_force=False, template_threshold=None, msa_file=None,
-                      msa_chain=None, max_break_distance=3.0, binder_only_chain=None):
+                      template_exclude_chain=None, template_force=False, template_threshold=None,
+                      msa_files=None, msa_chain=None, msa_exclude_chain=None,
+                      max_break_distance=3.0, binder_only_chain=None, fold_json_dir=None):
     """
     Process PDB files and generate YAML configs with optional PDB templates and MSA.
 
@@ -221,20 +289,32 @@ def process_pdb_files(input_dir, output_dir, use_template=False, template_chain=
         input_dir: Input directory containing PDB files
         output_dir: Output directory for YAML files
         use_template: Whether to create template directory and include in YAML
-        template_chain: Original chain ID to use as template (default 'B' for target in binder mode)
+        template_chain: Original chain ID to use as the sole template (ignored if
+                        template_exclude_chain is set)
+        template_exclude_chain: If set, template every chain except this one (e.g. binder
+                                mode: exclude the binder chain so all target chain(s) are
+                                templated, however many there are). Takes precedence over
+                                template_chain.
         template_force: Whether to enforce template with potential
         template_threshold: Distance threshold in Angstroms for template deviation
-        msa_file: Path to MSA file (.a3m format) to use for specified chain
+        msa_files: Ordered list of MSA file(s) (.a3m format) to apply to the selected chain(s)
+                   (see extract_sequences for the positional matching rules)
         msa_chain: Chain ID to apply MSA to (default None)
+        msa_exclude_chain: If set, apply MSA to every chain except this one (see extract_sequences)
         max_break_distance: Maximum C→N distance (Å) to consider a chain break
         binder_only_chain: If set, restrict the YAML to only this original chain's (sub-)chains
                             (e.g. for an unbound/target-free binder-only prediction), and disable
                             templates/MSA since there is no target to template/align against
+        fold_json_dir: Directory of fold design JSONs (fold_N.json). If given, only residues whose
+                       sequence was fixed during fold design are templated; designed residues are
+                       left out so they do not bias the prediction. Files without a usable
+                       mask in this directory fall back to templating the whole chain.
     """
     if binder_only_chain:
         use_template = False
-        msa_file = None
+        msa_files = None
         msa_chain = None
+        msa_exclude_chain = None
 
     os.makedirs(output_dir, exist_ok=True)
 
@@ -243,11 +323,12 @@ def process_pdb_files(input_dir, output_dir, use_template=False, template_chain=
         templates_dir = os.path.join(output_dir, 'templates')
         os.makedirs(templates_dir, exist_ok=True)
 
-    if msa_file:
+    if msa_files:
         import shutil
-        msa_dest = os.path.join(output_dir, os.path.basename(msa_file))
-        shutil.copy2(msa_file, msa_dest)
-        print(f'Copied MSA file: {msa_file} -> {os.path.basename(msa_file)}\n')
+        for msa_file in msa_files:
+            msa_dest = os.path.join(output_dir, os.path.basename(msa_file))
+            shutil.copy2(msa_file, msa_dest)
+            print(f'Copied MSA file: {msa_file} -> {os.path.basename(msa_file)}\n')
 
     for filename in os.listdir(input_dir):
         if filename.startswith('fold_') and filename.endswith('.pdb'):
@@ -255,7 +336,7 @@ def process_pdb_files(input_dir, output_dir, use_template=False, template_chain=
 
             # Extract sequences with chain-break detection
             sequences, chain_id_map = extract_sequences(
-                pdb_path, msa_file=msa_file, msa_chain=msa_chain,
+                pdb_path, msa_files=msa_files, msa_chain=msa_chain, msa_exclude_chain=msa_exclude_chain,
                 max_break_distance=max_break_distance
             )
 
@@ -268,19 +349,42 @@ def process_pdb_files(input_dir, output_dir, use_template=False, template_chain=
                     continue
 
             if use_template:
-                if template_chain not in chain_id_map:
-                    all_seq_ids = [seq['id'] for seq in sequences]
-                    print(f'ERROR: Template chain "{template_chain}" not found in {filename}')
-                    print(f'       Available chains: {", ".join(all_seq_ids)}')
-                    print(f'       Skipping this file...\n')
-                    continue
+                if template_exclude_chain is not None:
+                    target_orig_ids = [cid for cid in chain_id_map if cid != template_exclude_chain]
+                    if not target_orig_ids:
+                        print(f'ERROR: No target chains found (excluding "{template_exclude_chain}") in {filename}')
+                        print(f'       Skipping this file...\n')
+                        continue
+                    template_chains = [new_id for cid in target_orig_ids for new_id in chain_id_map[cid]]
+                else:
+                    if template_chain not in chain_id_map:
+                        all_seq_ids = [seq['id'] for seq in sequences]
+                        print(f'ERROR: Template chain "{template_chain}" not found in {filename}')
+                        print(f'       Available chains: {", ".join(all_seq_ids)}')
+                        print(f'       Skipping this file...\n')
+                        continue
+                    template_chains = chain_id_map[template_chain]
 
-                template_chains = chain_id_map[template_chain]
+                fixed_mask = None
+                if fold_json_dir:
+                    json_path = find_fold_json(fold_json_dir, filename)
+                    if json_path:
+                        fixed_mask = load_fixed_mask(json_path)
+                    if fixed_mask is None:
+                        print(f'  No fold design mask found for {filename}; templating all residues')
 
                 # Write template PDB with SEQRES records and split chains
                 template_path = os.path.join(templates_dir, filename)
-                add_seqres_to_pdb(pdb_path, template_path, max_break_distance=max_break_distance)
-                print(f'Copied template with SEQRES: {filename} -> templates/{filename}')
+                templated_chains = add_seqres_to_pdb(pdb_path, template_path,
+                                                     max_break_distance=max_break_distance,
+                                                     fixed_mask=fixed_mask)
+                if fixed_mask is not None:
+                    template_chains = [c for c in template_chains if c in templated_chains]
+                    if not template_chains:
+                        os.remove(template_path)
+                        print(f'No fixed residues to template for {filename}: all residues were designed')
+                if template_chains:
+                    print(f'Copied template with SEQRES: {filename} -> templates/{filename}')
             else:
                 template_chains = chain_id_map.get(template_chain, [template_chain])
 
@@ -315,17 +419,31 @@ def main():
     parser.add_argument('--use-template', action='store_true',
                         help='Create templates directory and include PDB templates in YAML configs')
     parser.add_argument('--template-chain', default='B',
-                        help='Chain ID to use as template (default: B for target in binder mode)')
+                        help='Chain ID to use as the sole template (ignored if --template-exclude-chain is set)')
+    parser.add_argument('--template-exclude-chain', default=None,
+                        help='Template every chain except this one (e.g. "A" in binder mode, so all '
+                             'target chain(s) are templated however many there are). Takes precedence '
+                             'over --template-chain.')
     parser.add_argument('--template-force', action='store_true',
                         help='Use potential to enforce template structure')
     parser.add_argument('--template-threshold', type=float, default=None,
                         help='Distance threshold (Angstroms) for template deviation')
-    parser.add_argument('--msa-file', default=None,
-                        help='Path to MSA file (.a3m format) to use for specified chain')
+    parser.add_argument('--msa-files', default=None,
+                        help='Comma-separated list of MSA file(s) (.a3m format) to apply to the '
+                             'selected chain(s), matched positionally in chain order. A single '
+                             'file is broadcast to all selected chains (e.g. for an identical-'
+                             'sequence multi-chain target).')
     parser.add_argument('--msa-chain', default=None,
                         help='Chain ID to apply MSA to (default: same as template-chain)')
+    parser.add_argument('--msa-exclude-chain', default=None,
+                        help='Apply MSA to every chain except this one (default: same as '
+                             '--template-exclude-chain). Takes precedence over --msa-chain.')
     parser.add_argument('--max-break-distance', type=float, default=3.0,
                         help='Maximum C→N distance (Å) to consider a chain break (default: 3.0)')
+    parser.add_argument('--fold-json-dir', default=None,
+                        help='Directory of fold design JSONs (fold_N.json). If set, only residues whose '
+                             'sequence was fixed during fold design are templated (designed residues '
+                             'are omitted from the template).')
     parser.add_argument('--binder-only-chain', default=None,
                         help='Restrict YAML to only this original chain (e.g. "A") for an '
                              'unbound/target-free binder-only prediction. Disables templates/MSA.')
@@ -333,6 +451,8 @@ def main():
     args = parser.parse_args()
     output_dir = args.output if args.output else args.input
 
+    msa_files = [f for f in args.msa_files.split(',') if f] if args.msa_files else None
+    msa_exclude_chain = args.msa_exclude_chain if args.msa_exclude_chain else args.template_exclude_chain
     msa_chain = args.msa_chain if args.msa_chain else args.template_chain
 
     process_pdb_files(
@@ -340,12 +460,15 @@ def main():
         output_dir,
         use_template=args.use_template,
         template_chain=args.template_chain,
+        template_exclude_chain=args.template_exclude_chain,
         template_force=args.template_force,
         template_threshold=args.template_threshold,
-        msa_file=args.msa_file,
-        msa_chain=msa_chain if args.msa_file else None,
+        msa_files=msa_files,
+        msa_chain=msa_chain if msa_files else None,
+        msa_exclude_chain=msa_exclude_chain if msa_files else None,
         max_break_distance=args.max_break_distance,
-        binder_only_chain=args.binder_only_chain
+        binder_only_chain=args.binder_only_chain,
+        fold_json_dir=args.fold_json_dir
     )
 
 
