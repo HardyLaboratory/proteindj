@@ -292,7 +292,10 @@ distances = np.sqrt(((coordinates[:, np.newaxis, :] - coordinates[np.newaxis, :,
 # plddt_AURKA_TPX2_model_0.npz
 
 
-plddt_file_path=pae_file_path.replace("pae","plddt")
+# Substitute only the leading prefix of the PAE filename, never its parent directory.
+directory, pae_name = os.path.split(pae_file_path)
+model_name = pae_name.removeprefix("pae_").removesuffix(".npz")
+plddt_file_path = os.path.join(directory, f"plddt_{model_name}.npz")
 if os.path.exists(plddt_file_path):
     data_plddt=np.load(plddt_file_path)
     plddt_boltz2=np.array(100.0*data_plddt['plddt'])
@@ -312,8 +315,7 @@ else:
     print("Boltz2 PAE file does not exist: ", pae_file_path,". Exiting.")
     sys.exit()
 
-summary_file_path=pae_file_path.replace("pae_","")
-summary_file_path=summary_file_path.replace(".npz",".json")
+summary_file_path = os.path.join(directory, f"{model_name}.json")
 iptm_boltz2=   {chain1: {chain2: 0     for chain2 in unique_chains if chain1 != chain2} for chain1 in unique_chains}
 if os.path.exists(summary_file_path):
     with open(summary_file_path, 'r') as file:

@@ -33,6 +33,15 @@ def test_build_file_index_groups_by_binder_id(tmp_path):
     assert files["json"].endswith("fold_1_seq_1_boltzpred.json")
 
 
+def test_build_file_index_removes_only_the_first_pae_prefix(tmp_path):
+    model = "pae_example_boltzpred"
+    for name in (f"{model}.pdb", f"{model}.json", f"pae_{model}.npz"):
+        (tmp_path / name).touch()
+    index = build_file_index(str(tmp_path))
+    assert set(index) == {model}
+    assert set(index[model]) == {"structure", "confidence", "json"}
+
+
 def test_build_file_index_missing_dir_raises(tmp_path):
     with pytest.raises(ValueError, match="does not exist"):
         build_file_index(str(tmp_path / "nope"))

@@ -111,7 +111,7 @@ def build_file_index(input_dir: str, verbose: bool = False) -> Dict[str, Dict[st
         # Match PAE NPZ files (with pae_ prefix)
         elif filename.startswith('pae_') and filename.endswith('.npz'):
             # Extract binder_id: remove 'pae_' prefix and '.npz' extension
-            bid = filename.replace('pae_', '').replace('.npz', '')
+            bid = filename.removeprefix('pae_').removesuffix('.npz')
             
             index.setdefault(bid, {})['confidence'] = full_path
             if verbose:
