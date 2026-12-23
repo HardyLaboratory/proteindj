@@ -70,6 +70,17 @@ nextflow_function {
                 new File(boltz, 'mols').mkdirs()
                 assert ModelValidator.missingModels(boltzParams) == []
 
+                // PartialCraft loads AF2 weights even when there is no prediction stage.
+                def rfd = new File(root, 'rfd'); rfd.mkdirs()
+                new File(rfd, 'model.pt').text = ''
+                ['partialcraft_motifscaff', 'partialcraft_redesign'].each { mode ->
+                    def foldOnly = [design_mode: mode, run_fold_only: true]
+                    assert ModelValidator.missingModels(foldOnly + [af2_models: af2.path]) == []
+                    def missing = ModelValidator.missingModels(foldOnly + [rfd_models: rfd.path])
+                    assert missing.size() == 1 && missing[0].startsWith('--af2_models:')
+                    assert ModelValidator.missingModels(boltzParams + [design_mode: mode]) == []
+                }
+
                 // ProteinMPNN is checked for the selected checkpoint only
                 def mpnnParams = [skip_fold: true, seq_method: 'mpnn', skip_fold_seq: false, pred_method: 'af2',
                                   af2_models: af2.path, mpnn_models: new File(root, 'mpnn').path,
