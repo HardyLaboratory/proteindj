@@ -22,18 +22,17 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-run_ipsae_batch.py — compute ipSAE/pDockQ/LIS/ipae metrics from structure files
+analyse_boltz_batch.py — compute ipSAE/pDockQ/LIS/ipae metrics from structure files
 Modified for ProteinDJ Boltz module usage.
 - Auto-discovers `binder_id` from PDB/NPZ files in `--input-dir`
 - Processes **in parallel** using a process pool (configurable with `--max-workers`)
-- Generates/uses `*_paeXX_distYY.txt` via **ipsae_w_ipae.py**
-- Outputs metrics to JSONL format with fold_id and seq_id extracted from filenames
+- Uses the report for this structure and cutoff pair from analyse_boltz_calc.py
+- Adds the metrics to each model's confidence JSON
 
 Example:
-  python run_ipsae_batch.py \
+  python analyse_boltz_batch.py \
     --input-dir /path/to/boltz_predictions/ \
-    --out-jsonl ipsae_metrics.jsonl \
-    --ipsae-script-path ./ipsae_w_ipae.py \
+    --output-dir /path/to/scored_predictions \
     --pae-cutoff 10 --dist-cutoff 10
 
 """
@@ -42,13 +41,16 @@ from __future__ import annotations
 import os
 import argparse
 import pandas as pd
-import glob
 import subprocess
 import sys
 import json
 import numpy as np
 from pathlib import Path
 from typing import Dict, List, Tuple, Optional
+
+from boltz_report import expected_txt_path
+
+BUNDLED_SCORER = Path(__file__).with_name("analyse_boltz_calc.py")
 
 # -------------------------
 # CLI
@@ -60,7 +62,7 @@ def parse_args():
     )
     p.add_argument("--input-dir", required=True, help="Directory containing PDB and NPZ files")
     p.add_argument("--output-dir", required=True, help="Directory to write updated JSON files")
-    p.add_argument("--ipsae-script-path", default="ipsae_w_ipae.py", help="Path to ipsae_w_ipae.py")
+    p.add_argument("--ipsae-script-path", default=str(BUNDLED_SCORER), help="Path to the ipSAE scorer")
     p.add_argument("--pae-cutoff", type=float, default=10.0, help="PAE cutoff")
     p.add_argument("--dist-cutoff", type=float, default=10.0, help="Distance cutoff")
     p.add_argument("--overwrite-ipsae", action="store_true", help="Recompute even if *.txt already exists")
@@ -109,7 +111,7 @@ def build_file_index(input_dir: str, verbose: bool = False) -> Dict[str, Dict[st
         # Match PAE NPZ files (with pae_ prefix)
         elif filename.startswith('pae_') and filename.endswith('.npz'):
             # Extract binder_id: remove 'pae_' prefix and '.npz' extension
-            bid = filename.replace('pae_', '').replace('.npz', '')
+            bid = filename.removeprefix('pae_').removesuffix('.npz')
             
             index.setdefault(bid, {})['confidence'] = full_path
             if verbose:
@@ -161,26 +163,35 @@ def locate_files(bid: str, index: Dict[str, Dict[str, str]]) -> Tuple[Optional[T
 # IPSAE invocations & parsing
 # -------------------------
 
-def expected_txt_path(struct_path: str, pae_cutoff: float, dist_cutoff: float) -> Path:
-    stem = Path(struct_path).with_suffix('').name
-    return Path(struct_path).with_name(f"{stem}_pae{int(pae_cutoff):02d}_dist{int(dist_cutoff):02d}.txt")
+def calculate_ipsae(conf: str, struct: str, pae_cutoff: float, dist_cutoff: float, script_path: str, overwrite: bool, verbose: bool) -> Path:
+    """Return the exact report to parse, never an unrelated file from a glob."""
+    reports = [expected_txt_path(struct, pae_cutoff, dist_cutoff)]
+    if Path(script_path).resolve() != BUNDLED_SCORER.resolve():
+        # Older external scorers may use the labelled filename.
+        reports.insert(0, expected_txt_path(struct, pae_cutoff, dist_cutoff, legacy=True))
+        if Path(struct).name != Path(struct).name.lower():
+            reports += [p.with_name(p.name.lower()) for p in reports]
 
-
-def calculate_ipsae(conf: str, struct: str, pae_cutoff: float, dist_cutoff: float, script_path: str, overwrite: bool, verbose: bool):
-    out_txt = expected_txt_path(struct, pae_cutoff, dist_cutoff)
-    if out_txt.exists() and not overwrite:
+    existing = {p: p.stat().st_mtime_ns for p in reports if p.is_file() and p.stat().st_size}
+    if len(existing) == 1 and not overwrite:
+        report = next(iter(existing))
         if verbose:
-            print(f"  - using existing {out_txt.name}")
-        return
+            print(f"  - using existing {report.name}")
+        return report
+
     cmd = [sys.executable, script_path, conf, struct, str(pae_cutoff), str(dist_cutoff)]
     if verbose:
         print("  - RUN:", " ".join(map(str, cmd)))
     subprocess.run(cmd, check=True)
+    for report in reports:
+        if report.is_file() and report.stat().st_size and report.stat().st_mtime_ns != existing.get(report):
+            return report
+    raise FileNotFoundError(f"No updated ipSAE report found for {struct} at cutoffs {pae_cutoff}, {dist_cutoff}")
 
 
 def get_ipsae_min_max(path: str, target_chain: str = 'A'):
     """
-    Parse an ipsae_w_ipae.py TXT and aggregate metrics for the target_chain.
+    Parse an ipSAE report and aggregate metrics for the target_chain.
 
     Rules:
     - ipSAE_max: use Type==max rows. For each partner chain, take the maximum
@@ -354,13 +365,6 @@ def min_max_pae_for_chain_contacts(json_path, threshold, target_chain='A'):
     vals = pae[mask]
     return float(vals.min()), float(vals.max()), int(vals.size)
 
-def find_ipsae_txts(struct_path, bid):
-    folder = os.path.dirname(struct_path)
-    txts = glob.glob(os.path.join(folder, f"{bid}*.txt"))
-    if not txts:
-        txts = glob.glob(os.path.join(folder, f"{bid.lower()}*.txt"))
-    return [f for f in txts if not (f.endswith('byres.txt') or f.endswith('done.txt'))]
-
 # -------------------------
 # Processing one binder (sequential)
 # -------------------------
@@ -383,17 +387,11 @@ def process_binder(bid: str, index: Dict[str, Dict[str, str]], pae_cutoff: float
         print(f"    json  ={json_path}")
     
     try:
-        calculate_ipsae(conf, struct, pae_cutoff, dist_cutoff, ipsae_script, overwrite, verbose)
-    except subprocess.CalledProcessError as e:
+        txt = calculate_ipsae(conf, struct, pae_cutoff, dist_cutoff, ipsae_script, overwrite, verbose)
+    except (subprocess.CalledProcessError, FileNotFoundError) as e:
         notes.append(f"[{bid}] IPSAE failed: {e}")
         return results, notes, json_path
     
-    txts = find_ipsae_txts(struct, bid)
-    if not txts:
-        notes.append(f"[{bid}] No .txt found for {struct}")
-        return results, notes, json_path
-    
-    txt = txts[0]
     mn, mx, avg_ipsae_avg, avg_LIS, avg_min_ipsae, avg_ipSAE_d0chn, avg_ipSAE_d0dom, avg_ipae = get_ipsae_min_max(txt)
     pqq = get_pDockQ_min_max(txt)
     pdockQ_mn, pdockQ_mx = pqq["pDockQ"][0], pqq["pDockQ"][1]

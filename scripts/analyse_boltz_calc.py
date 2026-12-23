@@ -29,6 +29,7 @@ import os
 import math
 import json
 import numpy as np
+from boltz_report import cutoff_tag, expected_txt_path
 np.set_printoptions(threshold=np.inf)  # for printing out full numpy arrays for debugging
 
 
@@ -53,24 +54,18 @@ except (ValueError, IndexError) as e:
     print(f"Usage: python ipsae.py <pae_npz_file> <pdb_file> <pae_cutoff> <dist_cutoff>")
     sys.exit(1)
 
-pae_string = str(int(pae_cutoff))
-if pae_cutoff < 10:
-    pae_string = "0" + pae_string
-dist_string = str(int(dist_cutoff))
-if dist_cutoff < 10:
-    dist_string = "0" + dist_string
+pae_string = cutoff_tag(pae_cutoff)
+dist_string = cutoff_tag(dist_cutoff)
 
-#pae_AURKA_TPX2_model_0.npz
-
-if ".pdb" in pdb_path and pae_file_path.endswith(".npz"):
-    pdb_stem=pdb_path.replace(".pdb","")
-    path_stem =     f'{pdb_path.replace(".pdb","")}_{pae_string}_{dist_string}'
-    cif =    False
+if pdb_path.endswith(".pdb") and pae_file_path.endswith(".npz"):
+    pdb_stem = os.path.splitext(pdb_path)[0]
+    file_path = expected_txt_path(pdb_path, pae_cutoff, dist_cutoff)
+    path_stem = str(file_path.with_suffix(""))
+    cif = False
 else:
     print("Wrong PDB or PAE file type ", pdb_path)
-    sys.exit()
-    
-file_path =        path_stem + ".txt"
+    sys.exit(1)
+
 file2_path =       path_stem + "_byres.txt"
 pml_path =         path_stem + ".pml"
 OUT =              open(file_path,'w')
@@ -297,7 +292,10 @@ distances = np.sqrt(((coordinates[:, np.newaxis, :] - coordinates[np.newaxis, :,
 # plddt_AURKA_TPX2_model_0.npz
 
 
-plddt_file_path=pae_file_path.replace("pae","plddt")
+# Substitute only the leading prefix of the PAE filename, never its parent directory.
+directory, pae_name = os.path.split(pae_file_path)
+model_name = pae_name.removeprefix("pae_").removesuffix(".npz")
+plddt_file_path = os.path.join(directory, f"plddt_{model_name}.npz")
 if os.path.exists(plddt_file_path):
     data_plddt=np.load(plddt_file_path)
     plddt_boltz2=np.array(100.0*data_plddt['plddt'])
@@ -317,8 +315,7 @@ else:
     print("Boltz2 PAE file does not exist: ", pae_file_path,". Exiting.")
     sys.exit()
 
-summary_file_path=pae_file_path.replace("pae_","")
-summary_file_path=summary_file_path.replace(".npz",".json")
+summary_file_path = os.path.join(directory, f"{model_name}.json")
 iptm_boltz2=   {chain1: {chain2: 0     for chain2 in unique_chains if chain1 != chain2} for chain1 in unique_chains}
 if os.path.exists(summary_file_path):
     with open(summary_file_path, 'r') as file:

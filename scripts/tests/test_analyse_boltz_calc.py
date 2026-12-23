@@ -160,3 +160,34 @@ class TestInitChainpairdicts:
         assert result["A"]["B"] == set()
         result["A"]["B"].add(1)
         assert result["B"]["A"] == set()  # independent sets, not shared reference
+
+
+def test_companion_files_are_resolved_in_original_directory(tmp_path):
+    """A 'pae_' in a directory or model name must not be rewritten."""
+    import shutil
+    import subprocess
+    import sys
+
+    fixtures = SCRIPT_PATH.parents[1] / "tests/fixtures/tier_b_binder/boltz_output"
+    source = "fold_0_seq_0_boltzpred"
+    model = "pae_example_boltzpred"
+    directory = tmp_path / "pae_results"
+    directory.mkdir()
+    for prefix, suffix in [("", ".pdb"), ("", ".json"), ("pae_", ".npz"), ("plddt_", ".npz")]:
+        shutil.copyfile(fixtures / f"{prefix}{source}{suffix}", directory / f"{prefix}{model}{suffix}")
+
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT_PATH), str(directory / f"pae_{model}.npz"),
+         str(directory / f"{model}.pdb"), "10", "10"],
+        check=True, capture_output=True, text=True,
+    )
+    assert "does not exist" not in result.stdout
+
+    def first_row(path):
+        header, row, *_ = path.read_text().strip().splitlines()
+        return dict(zip(header.split(), row.split()))
+
+    report = first_row(directory / f"{model}_10_10.txt")
+    reference = first_row(fixtures / f"{source}_10_10.txt")
+    for column in ("ipTM_af", "pDockQ", "pDockQ2"):
+        assert report[column] == reference[column]
