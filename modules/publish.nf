@@ -101,6 +101,9 @@ process PublishResults {
             }
         }
         """
+        # Propagate failures from the filter and rank scripts through tee.
+        set -o pipefail
+
         # Create best_designs.csv with only rows for final PDB files
         python /scripts/filter_best_designs.py \
             --csv ${csv_scores} \

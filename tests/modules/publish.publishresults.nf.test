@@ -71,4 +71,42 @@ nextflow_process {
 
     }
 
+    test("Should fail if ranking writes a CSV but cannot copy any PDB files") {
+        tag "cpu"
+
+        when {
+            params {
+                zip_pdbs = false
+                rank_designs = true
+                ranking_metric = "boltz_ptm"
+            }
+            process {
+                // These PDBs match the fold/sequence IDs, but the CSV refers to Boltz files.
+                // The ranker writes ranked_designs.csv before exiting nonzero.
+                """
+                input[0] = [
+                    file("${projectDir}/tests/fixtures/tier_b_monomer/af2_output/fold_0_seq_0_af2pred.pdb", checkIfExists: true),
+                    file("${projectDir}/tests/fixtures/tier_b_monomer/af2_output/fold_1_seq_0_af2pred.pdb", checkIfExists: true)
+                ]
+                input[1] = file("${projectDir}/tests/fixtures/tier_b_publish/all_designs.csv", checkIfExists: true)
+                input[2] = 2
+                input[3] = 2
+                input[4] = 2
+                input[5] = 2
+                input[6] = 2
+                input[7] = 2
+                input[8] = 2
+                input[9] = 0
+                input[10] = 0
+                input[11] = 2
+                input[12] = 2
+                input[13] = false
+                """
+            }
+        }
+        then {
+            assert process.failed
+            assert process.errorReport.contains("No PDB files were copied")
+        }
+    }
 }
