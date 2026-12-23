@@ -29,7 +29,7 @@ class ModelValidator {
 
         if (fold) {
             switch (params.design_mode) {
-                case 'bindcraft_denovo':
+                case ['bindcraft_denovo', 'partialcraft_motifscaff', 'partialcraft_redesign']:
                     need('af2_models', ['params_model_*.npz'])
                     break
                 case ['boltzgen_denovo', 'boltzgen_motifscaff']:
