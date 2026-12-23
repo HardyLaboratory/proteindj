@@ -29,6 +29,7 @@ import os
 import math
 import json
 import numpy as np
+from boltz_report import cutoff_tag, expected_txt_path
 np.set_printoptions(threshold=np.inf)  # for printing out full numpy arrays for debugging
 
 
@@ -53,24 +54,18 @@ except (ValueError, IndexError) as e:
     print(f"Usage: python ipsae.py <pae_npz_file> <pdb_file> <pae_cutoff> <dist_cutoff>")
     sys.exit(1)
 
-pae_string = str(int(pae_cutoff))
-if pae_cutoff < 10:
-    pae_string = "0" + pae_string
-dist_string = str(int(dist_cutoff))
-if dist_cutoff < 10:
-    dist_string = "0" + dist_string
+pae_string = cutoff_tag(pae_cutoff)
+dist_string = cutoff_tag(dist_cutoff)
 
-#pae_AURKA_TPX2_model_0.npz
-
-if ".pdb" in pdb_path and pae_file_path.endswith(".npz"):
-    pdb_stem=pdb_path.replace(".pdb","")
-    path_stem =     f'{pdb_path.replace(".pdb","")}_{pae_string}_{dist_string}'
-    cif =    False
+if pdb_path.endswith(".pdb") and pae_file_path.endswith(".npz"):
+    pdb_stem = os.path.splitext(pdb_path)[0]
+    file_path = expected_txt_path(pdb_path, pae_cutoff, dist_cutoff)
+    path_stem = str(file_path.with_suffix(""))
+    cif = False
 else:
     print("Wrong PDB or PAE file type ", pdb_path)
-    sys.exit()
-    
-file_path =        path_stem + ".txt"
+    sys.exit(1)
+
 file2_path =       path_stem + "_byres.txt"
 pml_path =         path_stem + ".pml"
 OUT =              open(file_path,'w')

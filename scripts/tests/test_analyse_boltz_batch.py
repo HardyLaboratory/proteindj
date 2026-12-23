@@ -11,7 +11,7 @@ from analyse_boltz_batch import (
     get_ipsae_min_max,
     get_pDockQ_min_max,
     min_max_pae_for_chain_contacts,
-    find_ipsae_txts,
+    calculate_ipsae,
 )
 
 
@@ -68,7 +68,7 @@ def test_locate_files_missing_returns_error():
 
 def test_expected_txt_path_format():
     path = expected_txt_path("/some/dir/fold_1_seq_1_boltzpred.pdb", 10.0, 10.0)
-    assert path.name == "fold_1_seq_1_boltzpred_pae10_dist10.txt"
+    assert path.name == "fold_1_seq_1_boltzpred_10_10.txt"
 
 
 # ---------------------------------------------------------------------------
@@ -215,25 +215,14 @@ def test_min_max_pae_for_chain_contacts_no_contacts_above_threshold(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# find_ipsae_txts
+# calculate_ipsae
 # ---------------------------------------------------------------------------
 
-def test_find_ipsae_txts_excludes_byres_and_done(tmp_path):
-    struct_path = tmp_path / "fold_1_seq_1_boltzpred.pdb"
-    struct_path.write_text("pdb")
-    (tmp_path / "fold_1_seq_1_boltzpred_pae10_dist10.txt").write_text("data")
-    (tmp_path / "fold_1_seq_1_boltzpred_byres.txt").write_text("data")
+@pytest.mark.parametrize("prefix", ["fold", "FOLD"])
+def test_external_scorer_accepts_exact_legacy_report_only(tmp_path, prefix):
+    struct = tmp_path / f"{prefix}_1_seq_1_boltzpred.pdb"
+    report = tmp_path / "fold_1_seq_1_boltzpred_pae08_dist10.txt"
+    report.write_text("data")
+    (tmp_path / "fold_1_seq_1_boltzpred_pae08_dist10_byres.txt").write_text("data")
     (tmp_path / "fold_1_seq_1_boltzpred_done.txt").write_text("data")
-
-    result = find_ipsae_txts(str(struct_path), "fold_1_seq_1_boltzpred")
-    assert len(result) == 1
-    assert result[0].endswith("_pae10_dist10.txt")
-
-
-def test_find_ipsae_txts_falls_back_to_lowercase(tmp_path):
-    struct_path = tmp_path / "FOLD_1_seq_1_boltzpred.pdb"
-    struct_path.write_text("pdb")
-    (tmp_path / "fold_1_seq_1_boltzpred_pae10_dist10.txt").write_text("data")
-
-    result = find_ipsae_txts(str(struct_path), "FOLD_1_seq_1_boltzpred")
-    assert len(result) == 1
+    assert calculate_ipsae("conf", str(struct), 8, 10, "ipsae_w_ipae.py", False, False) == report
